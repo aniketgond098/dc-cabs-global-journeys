@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { Reveal, useInView } from "./Reveal";
 import { CTALink } from "./ui";
 import { JourneyTrace } from "./JourneyTrace";
+import { useSiteLanguage } from "@/lib/site-language";
 
 function Counter({ to, run }: { to: number; run: boolean }) {
   const [n, setN] = useState(0);
@@ -25,6 +26,7 @@ function Counter({ to, run }: { to: number; run: boolean }) {
 }
 
 export function StatsSection() {
+  const { t } = useSiteLanguage();
   const { ref, inView } = useInView<HTMLDivElement>(0.3);
   return (
     <section className="border-y border-border bg-background">
@@ -48,10 +50,10 @@ export function StatsSection() {
                   <span className="text-primary">{s.suffix}</span>
                 </>
               ) : (
-                s.text
+                t(s.text ?? "")
               )}
             </p>
-            <p className="eyebrow mt-4">{s.label}</p>
+            <p className="eyebrow mt-4">{t(s.label)}</p>
           </div>
         ))}
       </div>
@@ -60,6 +62,7 @@ export function StatsSection() {
 }
 
 export function ServiceList({ items = services }: { items?: { title: string; body: string; image?: string | undefined }[] }) {
+  const { t } = useSiteLanguage();
   const [active, setActive] = useState(0);
   return (
     <div className="grid gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
@@ -76,11 +79,11 @@ export function ServiceList({ items = services }: { items?: { title: string; bod
               <span className="pt-2 text-xs font-semibold tabular-nums text-muted-foreground">0{i + 1}</span>
               <span>
                 <span className={cn("font-display block text-2xl font-bold uppercase transition-colors duration-300 md:text-4xl", active === i ? "text-foreground" : "text-foreground/45")}>
-                  {s.title}
+                  {t(s.title)}
                 </span>
                 <span className={cn("grid transition-all duration-500", active === i ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0 lg:grid-rows-[0fr]")}>
                   <span className="overflow-hidden">
-                    <span className="block max-w-md pt-3 text-muted-foreground">{s.body}</span>
+                    <span className="block max-w-md pt-3 text-muted-foreground">{t(s.body)}</span>
                   </span>
                 </span>
               </span>
@@ -94,7 +97,7 @@ export function ServiceList({ items = services }: { items?: { title: string; bod
           <img
             key={s.title}
             src={s.image}
-            alt={s.title}
+            alt={t(s.title)}
             loading="lazy"
             className={cn("absolute inset-0 size-full object-cover transition-all duration-1000", active === i ? "scale-100 opacity-100" : "scale-105 opacity-0")}
           />
@@ -110,15 +113,16 @@ export function ServiceList({ items = services }: { items?: { title: string; bod
 }
 
 export function VehicleCard({ cat, index, large }: { cat: (typeof fleet)[number]; index: number; large?: boolean }) {
+  const { t } = useSiteLanguage();
   return (
     <Reveal delay={index * 80} className="group">
       <div className={cn("relative overflow-hidden bg-charcoal", large ? "aspect-[16/10]" : "aspect-[4/3]")}>
-        <img src={cat.image} alt={cat.name} loading="lazy" className="size-full object-cover transition-transform duration-[1400ms] group-hover:scale-105" />
+        <img src={cat.image} alt={t(cat.name)} loading="lazy" className="size-full object-cover transition-transform duration-[1400ms] group-hover:scale-105" />
         <span className="absolute left-5 top-5 text-xs font-semibold tracking-[0.2em] text-foreground/70">0{index + 1}</span>
       </div>
       <div className="flex items-start justify-between gap-6 pt-6">
         <div>
-          <h3 className="font-display text-2xl font-bold uppercase md:text-3xl">{cat.name}</h3>
+          <h3 className="font-display text-2xl font-bold uppercase md:text-3xl">{t(cat.name)}</h3>
           <p className="mt-2 text-sm text-muted-foreground">{cat.models.join(" · ")}</p>
         </div>
       </div>
@@ -132,13 +136,14 @@ const project = (lon: number, lat: number, box: [number, number, number, number]
 };
 
 export function IndiaNetwork() {
+  const { t } = useSiteLanguage();
   const { ref, inView } = useInView<HTMLDivElement>(0.25);
   const W = 500, H = 560;
   const box: [number, number, number, number] = [67, 98, 6, 37];
   const delhi = project(77.2, 28.6, box, W, H);
   return (
     <div ref={ref} className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="DC Cabs city network across India">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t("DC Cabs city network across India")}>
         <defs>
           <pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse">
             <circle cx="1" cy="1" r="1" className="fill-foreground/10" />
@@ -166,7 +171,7 @@ export function IndiaNetwork() {
               <circle cx={x} cy={y} r={c.hub ? 3.5 : 2.2} className={c.hub ? "fill-primary" : "fill-foreground/60"} />
               {c.hub && (
                 <text x={x + 8} y={y + 3.5} className="fill-foreground/80 text-[11px] font-medium">
-                  {c.name}
+                  {t(c.name)}
                 </text>
               )}
             </g>
@@ -178,13 +183,14 @@ export function IndiaNetwork() {
 }
 
 export function WorldNetwork() {
+  const { t } = useSiteLanguage();
   const { ref, inView } = useInView<HTMLDivElement>(0.25);
   const W = 1000, H = 480;
   const box: [number, number, number, number] = [-100, 170, -45, 65];
   const india = project(77.2, 22, box, W, H);
   return (
     <div ref={ref} className="relative">
-      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="DC Cabs international destination network">
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label={t("DC Cabs international destination network")}>
         <defs>
           <pattern id="wdots" width="12" height="12" patternUnits="userSpaceOnUse">
             <circle cx="1" cy="1" r="0.9" className="fill-foreground/[0.07]" />
@@ -216,27 +222,28 @@ export function WorldNetwork() {
             <g key={d.name} className={cn("transition-opacity duration-700", inView ? "opacity-100" : "opacity-0")} style={{ transitionDelay: `${800 + i * 90}ms` }}>
               <circle cx={x} cy={y} r={3} className="fill-foreground" />
               <text x={left ? x - 7 : x + 7} y={below ? y + 14 : y - 6} textAnchor={left ? "end" : "start"} className="fill-foreground/70 text-[12px]">
-                {d.name}
+                {t(d.name)}
               </text>
             </g>
           );
         })}
         <circle cx={india[0]} cy={india[1]} r={4} className="pulse-ring fill-primary/50" />
         <circle cx={india[0]} cy={india[1]} r={7} className="fill-primary" />
-        <text x={india[0] + 12} y={india[1] + 22} className="fill-foreground text-[15px] font-bold tracking-[0.2em]">INDIA</text>
+        <text x={india[0] + 12} y={india[1] + 22} className="fill-foreground text-[15px] font-bold tracking-[0.2em]">{t("INDIA")}</text>
       </svg>
     </div>
   );
 }
 
 export function Differentiators() {
+  const { t } = useSiteLanguage();
   return (
     <div className="grid border-t border-border md:grid-cols-2">
       {differentiators.map((d, i) => (
         <Reveal key={d.title} delay={i * 100} className={cn("border-b border-border py-10 md:py-14", i % 2 === 0 ? "md:pr-12" : "md:border-l md:pl-12")}>
           <p className="font-display text-6xl font-bold text-primary/80 md:text-7xl">0{i + 1}</p>
-          <h3 className="font-display mt-6 text-2xl font-bold uppercase md:text-3xl">{d.title}</h3>
-          <p className="mt-4 max-w-md leading-relaxed text-muted-foreground">{d.body}</p>
+          <h3 className="font-display mt-6 text-2xl font-bold uppercase md:text-3xl">{t(d.title)}</h3>
+          <p className="mt-4 max-w-md leading-relaxed text-muted-foreground">{t(d.body)}</p>
         </Reveal>
       ))}
     </div>
@@ -244,6 +251,7 @@ export function Differentiators() {
 }
 
 export function RegionGrid() {
+  const { t } = useSiteLanguage();
   const withImg = regions.filter((r) => r.image);
   const rest = regions.filter((r) => !r.image);
   return (
@@ -251,11 +259,11 @@ export function RegionGrid() {
       <div className="grid gap-4 md:grid-cols-2">
         {withImg.map((r, i) => (
           <Reveal key={r.name} delay={(i % 2) * 120} className={cn("group relative overflow-hidden", i === 0 ? "md:col-span-2 aspect-[16/9] md:aspect-[21/9]" : "aspect-[4/3]")}>
-            <img src={r.image} alt={r.name} loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-[1400ms] group-hover:scale-105" />
+            <img src={r.image} alt={t(r.name)} loading="lazy" className="absolute inset-0 size-full object-cover transition-transform duration-[1400ms] group-hover:scale-105" />
             <div className="bg-scrim absolute inset-0" />
             <div className="absolute inset-x-0 bottom-0 p-6 md:p-10">
-              <h3 className="font-display text-4xl font-bold uppercase md:text-6xl">{r.name}</h3>
-              <p className="mt-3 text-sm text-foreground/75 md:text-base">{r.places.join(" · ")}</p>
+              <h3 className="font-display text-4xl font-bold uppercase md:text-6xl">{t(r.name)}</h3>
+              <p className="mt-3 text-sm text-foreground/75 md:text-base">{r.places.map((place) => t(place)).join(" · ")}</p>
             </div>
           </Reveal>
         ))}
@@ -263,8 +271,8 @@ export function RegionGrid() {
       <div className="mt-4 grid gap-px bg-border md:grid-cols-3">
         {rest.map((r) => (
           <div key={r.name} className="bg-background p-8">
-            <p className="eyebrow">{r.name}</p>
-            <p className="font-display mt-4 text-3xl font-bold uppercase">{r.places.join(" · ")}</p>
+            <p className="eyebrow">{t(r.name)}</p>
+            <p className="font-display mt-4 text-3xl font-bold uppercase">{r.places.map((place) => t(place)).join(" · ")}</p>
           </div>
         ))}
       </div>

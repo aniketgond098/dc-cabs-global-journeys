@@ -3,6 +3,7 @@ import dubai from "@/assets/dest-dubai.jpg";
 import { Reveal } from "@/components/site/Reveal";
 import { ClosingCTA, CTALink, PageHero, SectionHeading } from "@/components/site/ui";
 import { RegionGrid, WorldNetwork } from "@/components/site/sections";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export const Route = createFileRoute("/destinations")({
   head: () => ({
@@ -17,11 +18,12 @@ export const Route = createFileRoute("/destinations")({
 });
 
 function Destinations() {
+  const { t } = useSiteLanguage();
   return (
     <>
       <PageHero
         eyebrow="Destinations"
-        title={<>Wherever business <br /><span className="text-foreground/40">takes you.</span></>}
+        title={<>{t("Wherever business")} <br /><span className="text-foreground/40">{t("takes you.")}</span></>}
         intro="From the streets of Mumbai to the skylines of Dubai and the landscapes of Switzerland, DC Cabs helps coordinate seamless mobility across India and international destinations."
         image={dubai}
       >
@@ -30,7 +32,7 @@ function Destinations() {
 
       <section className="py-24 md:py-36">
         <div className="container-x">
-          <SectionHeading eyebrow="The network" title={<>Move beyond borders.</>} intro="Our mobility network extends across India and key international destinations." />
+          <SectionHeading eyebrow="The network" title={<>{t("Move beyond borders.")}</>} intro="Our mobility network extends across India and key international destinations." />
           <Reveal delay={100} className="mt-16 overflow-x-auto">
             <div className="min-w-[720px]"><WorldNetwork /></div>
           </Reveal>
@@ -43,7 +45,7 @@ function Destinations() {
         </div>
       </section>
 
-      <ClosingCTA title={<>One partner. <br /><span className="text-foreground/40">Multiple destinations.</span></>} body="Whether your clients are traveling across India or exploring international destinations, DC Cabs provides a single point of coordination for ground mobility." />
+      <ClosingCTA title={<>{t("One partner.")} <br /><span className="text-foreground/40">{t("Multiple destinations.")}</span></>} body="Whether your clients are traveling across India or exploring international destinations, DC Cabs provides a single point of coordination for ground mobility." />
     </>
   );
 }

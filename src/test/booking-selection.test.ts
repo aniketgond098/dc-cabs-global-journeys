@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import {
+  categoryFareAvailability,
+  canContinueRideSelection,
+  cityDisplayName,
+  cityHasApprovedOnlineRateCard,
+  filterSupportedCities,
+  orderSupportedCities,
+} from "@/lib/booking-selection";
+import type { SupportedCity } from "@/lib/booking-catalog";
+import type { Category } from "@/components/booking/vehicle-category";
+
+const cities: SupportedCity[] = [
+  { id: "c1", name: "Pune", timezone: "Asia/Kolkata" },
+  { id: "c2", name: "Surat", timezone: "Asia/Kolkata" },
+  { id: "c3", name: "Bengaluru", timezone: "Asia/Kolkata" },
+  { id: "c4", name: "Ahmedabad", timezone: "Asia/Kolkata" },
+  { id: "c5", name: "Mumbai", timezone: "Asia/Kolkata" },
+  { id: "c6", name: "Delhi", timezone: "Asia/Kolkata" },
+  { id: "c7", name: "Chennai", timezone: "Asia/Kolkata" },
+];
+
+const fixedCategory: Category = {
+  id: "sedan",
+  code: "SEDAN",
+  name: "Sedan",
+  passenger_capacity: 4,
+  luggage_capacity: 2,
+  models: ["Maruti Dzire"],
+  pricing_type: "fixed",
+};
+
+describe("booking city and fare selection", () => {
+  it("orders preferred supported cities first and the rest alphabetically", () => {
+    expect(orderSupportedCities(cities).map((city) => cityDisplayName(city))).toEqual([
+      "Mumbai",
+      "Delhi",
+      "Bangalore",
+      "Ahmedabad",
+      "Pune",
+      "Chennai",
+      "Surat",
+    ]);
+  });
+
+  it("searches by displayed Bangalore alias and catalog name", () => {
+    expect(filterSupportedCities(cities, "bangalore").map((city) => city.id)).toEqual(["c3"]);
+    expect(filterSupportedCities(cities, "bengaluru").map((city) => city.id)).toEqual(["c3"]);
+  });
+
+  it("enables online rate-card availability only for the supported Mumbai city", () => {
+    expect(cityHasApprovedOnlineRateCard({ name: "Mumbai" })).toBe(true);
+    expect(cityHasApprovedOnlineRateCard({ name: "Delhi" })).toBe(false);
+    expect(categoryFareAvailability({ name: "Mumbai" }, fixedCategory)).toContain(
+      "Mumbai rate card",
+    );
+    expect(categoryFareAvailability({ name: "Delhi" }, fixedCategory)).toContain(
+      "Custom quotation",
+    );
+  });
+
+  it("does not infer fare availability from a category name for unclassified pricing", () => {
+    const unclassified = { ...fixedCategory, name: "Sedan", pricing_type: "unclassified" as const };
+    expect(categoryFareAvailability({ name: "Mumbai" }, unclassified)).toBe(
+      "Classification pending",
+    );
+  });
+
+  it("allows a custom request to continue when the city has no active categories", () => {
+    expect(
+      canContinueRideSelection({
+        cityId: "city-1",
+        citiesLoading: false,
+        citiesError: "",
+        categories: [],
+        categoriesLoading: false,
+        categoriesError: "",
+        selectedCategory: null,
+        passengers: 2,
+      }),
+    ).toBe(true);
+  });
+
+  it("requires a fitting selected category whenever city categories exist", () => {
+    const base = {
+      cityId: "city-1",
+      citiesLoading: false,
+      citiesError: "",
+      categories: [fixedCategory],
+      categoriesLoading: false,
+      categoriesError: "",
+      passengers: 4,
+    };
+    expect(canContinueRideSelection({ ...base, selectedCategory: null })).toBe(false);
+    expect(
+      canContinueRideSelection({ ...base, selectedCategory: fixedCategory, passengers: 5 }),
+    ).toBe(false);
+    expect(canContinueRideSelection({ ...base, selectedCategory: fixedCategory })).toBe(true);
+  });
+});

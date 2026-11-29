@@ -3,17 +3,18 @@ import { z } from "zod";
 import { contact, requirementTypes, whatsappWith } from "@/content/site";
 import { cn } from "@/lib/utils";
 import { btn } from "./ui";
+import { useSiteLanguage } from "@/lib/site-language";
 
 const schema = z.object({
-  name: z.string().trim().min(1, "Please enter your name").max(100),
-  company: z.string().trim().max(120).optional(),
-  email: z.string().trim().email("Please enter a valid email").max(255),
-  phone: z.string().trim().min(6, "Please enter a phone number").max(25),
+  name: z.string().trim().min(1, "Please enter your name").max(100, "Name is too long"),
+  company: z.string().trim().max(120, "Company name is too long").optional(),
+  email: z.string().trim().email("Please enter a valid email").max(255, "Email address is too long"),
+  phone: z.string().trim().min(6, "Please enter a phone number").max(25, "Phone number is too long"),
   type: z.string().min(1, "Please choose a requirement"),
-  route: z.string().trim().max(200).optional(),
-  date: z.string().max(20).optional(),
-  travelers: z.string().max(6).optional(),
-  message: z.string().trim().max(1500).optional(),
+  route: z.string().trim().max(200, "Route details are too long").optional(),
+  date: z.string().max(20, "Travel date is too long").optional(),
+  travelers: z.string().max(6, "Traveler count is too long").optional(),
+  message: z.string().trim().max(1500, "Message is too long").optional(),
 });
 
 const field =
@@ -52,6 +53,7 @@ export function ContactForm({
   defaultTravelers?: string;
   defaultMessage?: string;
 }) {
+  const { t } = useSiteLanguage();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [sent, setSent] = useState<string | null>(null);
 
@@ -61,7 +63,7 @@ export function ContactForm({
     const r = schema.safeParse(data);
     if (!r.success) {
       const errs: Record<string, string> = {};
-      r.error.issues.forEach((i) => (errs[String(i.path[0])] = i.message));
+      r.error.issues.forEach((i) => (errs[String(i.path[0])] = t(i.message)));
       setErrors(errs);
       return;
     }
@@ -88,21 +90,20 @@ export function ContactForm({
   if (sent) {
     return (
       <div className="border border-hairline p-8 md:p-12">
-        <p className="eyebrow text-primary-tint">Message prepared</p>
-        <h3 className="font-display mt-4 text-4xl font-bold uppercase">Ready to send.</h3>
+        <p className="eyebrow text-primary-tint">{t("Message prepared")}</p>
+        <h3 className="font-display mt-4 text-4xl font-bold uppercase">{t("Ready to send.")}</h3>
         <p className="mt-4 max-w-md text-muted-foreground">
-          Your message is ready but has not been sent. If WhatsApp did not open, use the button
-          below to open it; you can also send the same details by email.
+          {t("Your message is ready but has not been sent. If WhatsApp did not open, use the button below to open it; you can also send the same details by email.")}
         </p>
         <div className="mt-8 flex flex-wrap gap-4">
           <a href={whatsappWith(sent)} target="_blank" rel="noreferrer" className={btn.primary}>
-            Open WhatsApp again
+            {t("Open WhatsApp again")}
           </a>
           <a
             href={`mailto:${contact.email}?subject=${encodeURIComponent("Enquiry — DC Cabs")}&body=${encodeURIComponent(sent)}`}
             className={btn.outline}
           >
-            Send by email
+            {t("Send by email")}
           </a>
         </div>
         <button
@@ -110,7 +111,7 @@ export function ContactForm({
           onClick={() => setSent(null)}
           className="mt-8 text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
         >
-          Start a new enquiry
+          {t("Start a new enquiry")}
         </button>
       </div>
     );
@@ -118,60 +119,60 @@ export function ContactForm({
 
   return (
     <form onSubmit={onSubmit} noValidate className="grid gap-x-8 gap-y-8 sm:grid-cols-2">
-      <F error={errors["name"]} label="Name *">
-        <input name="name" autoComplete="name" className={field} placeholder="Your full name" />
+      <F error={errors["name"]} label={t("Name *")}>
+        <input name="name" autoComplete="name" className={field} placeholder={t("Your full name")} />
       </F>
-      <F error={errors["company"]} label="Company">
+      <F error={errors["company"]} label={t("Company")}>
         <input
           name="company"
           autoComplete="organization"
           className={field}
-          placeholder="Company / agency"
+          placeholder={t("Company / agency")}
         />
       </F>
-      <F error={errors["email"]} label="Email *">
+      <F error={errors["email"]} label={t("Email *")}>
         <input
           name="email"
           type="email"
           autoComplete="email"
           className={field}
-          placeholder="you@company.com"
+          placeholder={t("Email address example")}
         />
       </F>
-      <F error={errors["phone"]} label="Phone *">
+      <F error={errors["phone"]} label={t("Phone *")}>
         <input
           name="phone"
           type="tel"
           autoComplete="tel"
           className={field}
-          placeholder="+91 / international"
+          placeholder={t("Phone country code hint")}
         />
       </F>
-      <F error={errors["type"]} label="Requirement type *" className="sm:col-span-2">
+      <F error={errors["type"]} label={t("Requirement type *")} className="sm:col-span-2">
         <select
           name="type"
           defaultValue={requirementTypes.includes(defaultType) ? defaultType : ""}
           className={cn(field, "bg-background")}
         >
           <option value="" disabled>
-            Select a requirement
+            {t("Select a requirement")}
           </option>
-          {requirementTypes.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          {requirementTypes.map((requirement) => (
+            <option key={requirement} value={requirement}>
+              {t(requirement)}
             </option>
           ))}
         </select>
       </F>
-      <F error={errors["route"]} label="Pickup / Destination" className="sm:col-span-2">
+      <F error={errors["route"]} label={t("Pickup / Destination")} className="sm:col-span-2">
         <input
           name="route"
           defaultValue={defaultRoute}
           className={field}
-          placeholder="e.g. Delhi airport → Agra → Jaipur, or Dubai"
+          placeholder={t("e.g. Delhi airport → Agra → Jaipur, or Dubai")}
         />
       </F>
-      <F error={errors["date"]} label="Travel date">
+      <F error={errors["date"]} label={t("Travel date")}>
         <input
           name="date"
           defaultValue={defaultDate}
@@ -179,7 +180,7 @@ export function ContactForm({
           className={cn(field, "[color-scheme:dark]")}
         />
       </F>
-      <F error={errors["travelers"]} label="Number of travelers">
+      <F error={errors["travelers"]} label={t("Number of travelers")}>
         <input
           name="travelers"
           defaultValue={defaultTravelers}
@@ -187,24 +188,24 @@ export function ContactForm({
           min={1}
           inputMode="numeric"
           className={field}
-          placeholder="e.g. 12"
+          placeholder={t("e.g. 12")}
         />
       </F>
-      <F error={errors["message"]} label="Message" className="sm:col-span-2">
+      <F error={errors["message"]} label={t("Message")} className="sm:col-span-2">
         <textarea
           name="message"
           defaultValue={defaultMessage}
           rows={4}
           className={cn(field, "resize-none")}
-          placeholder="Tell us about the journey, guests and any special requirements"
+          placeholder={t("Tell us about the journey, guests and any special requirements")}
         />
       </F>
       <div className="sm:col-span-2">
         <button type="submit" className={cn(btn.primary, "w-full sm:w-auto")}>
-          Send enquiry
+          {t("Send enquiry")}
         </button>
         <p className="mt-4 text-xs text-muted-foreground">
-          Your enquiry opens in WhatsApp, addressed to our operations & sales team.
+          {t("Your enquiry opens in WhatsApp, addressed to our operations & sales team.")}
         </p>
       </div>
     </form>

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { ContactForm } from "@/components/site/ContactForm";
 import { Reveal } from "@/components/site/Reveal";
 import { leadershipContacts } from "@/content/site";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export const Route = createFileRoute("/contact")({
   validateSearch: z.object({
@@ -35,21 +36,21 @@ export const Route = createFileRoute("/contact")({
 
 function ContactPage() {
   const { type, vehicle, route, date, travelers, message } = Route.useSearch();
+  const { t } = useSiteLanguage();
 
   return (
     <section className="pb-24 pt-36 md:pb-36 md:pt-48">
       <div className="container-x">
         <Reveal>
           <p className="eyebrow mb-6 flex items-center gap-3">
-            <span className="h-px w-8 bg-primary" /> Contact / Partner with us
+            <span className="h-px w-8 bg-primary" /> {t("Contact / Partner with us")}
           </p>
           <h1 className="font-display text-[clamp(3rem,9vw,8rem)] font-extrabold uppercase">
-            Let's move <br />
-            <span className="text-foreground/40">your clients.</span>
+            {t("Let's move")} <br />
+            <span className="text-foreground/40">{t("your clients.")}</span>
           </h1>
           <p className="mt-8 max-w-xl text-lg text-muted-foreground">
-            Partner with DC Cabs for customized mobility and travel solutions across India and
-            international destinations.
+            {t("Partner with DC Cabs for customized mobility and travel solutions across India and international destinations.")}
           </p>
         </Reveal>
 
@@ -57,7 +58,7 @@ function ContactPage() {
           <Reveal delay={100}>
             {vehicle && (
               <p className="mb-8 border-l-2 border-primary pl-4 text-sm text-muted-foreground">
-                Enquiring about: <span className="text-foreground">{vehicle}</span>
+                {t("Enquiring about:")} <span className="text-foreground">{vehicle}</span>
               </p>
             )}
             <ContactForm
@@ -73,10 +74,9 @@ function ContactPage() {
           <Reveal delay={200} as="aside" className="lg:sticky lg:top-28 lg:self-start">
             <div className="space-y-6">
               <div className="border-b border-border pb-3">
-                <p className="eyebrow text-primary">Direct Contacts</p>
+                  <p className="eyebrow text-primary">{t("Direct Contacts")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Connect directly with our leadership team for business enquiries, corporate
-                  delegations, and operational assistance.
+                  {t("Connect directly with our leadership team for business enquiries, corporate delegations, and operational assistance.")}
                 </p>
               </div>
 
@@ -90,13 +90,13 @@ function ContactPage() {
                       {person.name}
                     </h2>
                     <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-primary-tint">
-                      {person.role}
+                      {t(person.role)}
                     </p>
                   </div>
 
                   <div className="mt-6 space-y-3.5">
                     <p className="text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                      Phone &amp; WhatsApp
+                      {t("Phone & WhatsApp")}
                     </p>
                     {person.phones.map((phone) => (
                       <div
@@ -108,7 +108,7 @@ function ContactPage() {
                             <a
                               href={phone.telHref}
                               className="block font-sans text-base font-semibold tracking-wide text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary"
-                              aria-label={`Call ${person.name} at ${phone.display}`}
+                              aria-label={`${t("Call")} ${person.name} ${phone.display}`}
                             >
                               {phone.display}
                             </a>
@@ -116,12 +116,12 @@ function ContactPage() {
                             <div className="flex items-center gap-2">
                               <span
                                 className="block font-sans text-base font-semibold tracking-wide text-foreground"
-                                aria-label={`${person.name}'s WhatsApp number ${phone.display}`}
+                                aria-label={`${t("WhatsApp number")} ${person.name} ${phone.display}`}
                               >
                                 {phone.display}
                               </span>
                               <span className="border border-emerald-500/30 bg-emerald-950/20 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-emerald-400">
-                                WhatsApp
+                                {t("WhatsApp")}
                               </span>
                             </div>
                           )}
@@ -131,10 +131,10 @@ function ContactPage() {
                             <a
                               href={phone.telHref}
                               className="inline-flex items-center gap-1.5 border border-border px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-foreground transition-colors hover:border-foreground hover:bg-surface focus-visible:outline-none"
-                              aria-label={`Call ${person.name} at ${phone.display}`}
+                              aria-label={`${t("Call")} ${person.name} ${phone.display}`}
                             >
                               <Phone className="size-3.5 text-primary" aria-hidden="true" />
-                              <span>Call</span>
+                              <span>{t("Call")}</span>
                             </a>
                           ) : null}
                           <a
@@ -142,10 +142,10 @@ function ContactPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-950/25 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400 transition-colors hover:border-emerald-400 hover:bg-emerald-900/40 focus-visible:outline-none"
-                            aria-label={`Open WhatsApp chat with ${person.name} at ${phone.display}`}
+                            aria-label={`${t("Open WhatsApp chat")} ${person.name} ${phone.display}`}
                           >
                             <MessageCircle className="size-3.5" aria-hidden="true" />
-                            <span>WhatsApp</span>
+                            <span>{t("WhatsApp")}</span>
                           </a>
                         </div>
                       </div>
@@ -159,7 +159,7 @@ function ContactPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:underline"
-                        aria-label={`View ${person.name}'s LinkedIn profile`}
+                        aria-label={`${t("View LinkedIn profile")} ${person.name}`}
                       >
                         <Linkedin className="size-4 text-[#0a66c2]" aria-hidden="true" />
                         <span>{person.linkedin.label}</span>

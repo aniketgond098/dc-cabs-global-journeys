@@ -12,6 +12,7 @@ import {
   WorldNetwork,
 } from "@/components/site/sections";
 import { extendedNetwork, keyHubs, tours } from "@/content/site";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -34,13 +35,18 @@ export const Route = createFileRoute("/")({
 });
 
 function Home() {
+  const { language, copy, t } = useSiteLanguage();
+
   return (
     <>
       {/* HERO */}
-      <section className="relative flex min-h-svh items-end overflow-hidden">
+      <section
+        dir={language === "ar" ? "rtl" : "ltr"}
+        className="relative flex min-h-svh items-end overflow-hidden"
+      >
         <img
           src={hero}
-          alt="Black executive sedan on Mumbai's Marine Drive at dusk"
+          alt={t("Black executive sedan on Mumbai's Marine Drive at dusk")}
           width={1920}
           height={1088}
           className="animate-slow-zoom absolute inset-0 size-full object-cover object-[70%_center]"
@@ -50,23 +56,22 @@ function Home() {
         <div className="container-x relative pb-16 pt-40 md:pb-24">
           <Reveal>
             <p className="eyebrow mb-8 flex items-center gap-3 text-foreground/80">
-              <span className="h-px w-8 bg-primary" /> Pan-India & International Mobility
+              <span className="h-px w-8 bg-primary" /> {copy.eyebrow}
             </p>
             <h1 className="font-display text-[clamp(3.2rem,11vw,10rem)] font-extrabold uppercase">
-              From India.
+              {copy.from}
               <br />
-              <span className="text-foreground/40">To the world.</span>
+              <span className="text-foreground/40">{copy.to}</span>
             </h1>
           </Reveal>
           <Reveal delay={200} className="mt-10 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
             <p className="max-w-lg text-lg leading-relaxed text-foreground/80">
-              Premium corporate mobility, chauffeur-driven transportation and customized travel
-              solutions across India and key international destinations.
+              {copy.description}
             </p>
             <div className="flex flex-wrap gap-4">
-              <CTALink to="/book">Plan your journey</CTALink>
+              <CTALink to="/book">{copy.plan}</CTALink>
               <CTALink to="/fleet" variant="outline">
-                Explore our fleet
+                {copy.fleet}
               </CTALink>
             </div>
           </Reveal>
@@ -83,14 +88,14 @@ function Home() {
               eyebrow="Who we are"
               title={
                 <>
-                  One mobility partner. <span className="text-foreground/40">Across India.</span>
+                  {t("One mobility partner.")} <span className="text-foreground/40">{t("Across India.")}</span>
                 </>
               }
-              intro="DC Cabs delivers reliable ground transportation and customized tour solutions across 45+ major Indian cities — and coordinates seamless mobility in key international destinations. Executive airport transfers, chauffeur-driven fleets and complete itineraries, managed by one trusted in-destination partner."
+              intro={t("DC Cabs delivers reliable ground transportation and customized tour solutions across 45+ major Indian cities — and coordinates seamless mobility in key international destinations. Executive airport transfers, chauffeur-driven fleets and complete itineraries, managed by one trusted in-destination partner.")}
             />
             <Reveal delay={150} className="mt-10">
               <CTALink to="/about" variant="ghost">
-                About DC Cabs
+                {t("About DC Cabs")}
               </CTALink>
             </Reveal>
           </div>
@@ -104,11 +109,11 @@ function Home() {
       <section className="border-t border-border bg-charcoal py-24 md:py-36">
         <div className="container-x">
           <SectionHeading
-            eyebrow="Services"
+              eyebrow="Services"
             title={
               <>
-                Every movement, <br />
-                considered.
+                {t("Every movement,")} <br />
+                {t("considered.")}
               </>
             }
             className="mb-16"
@@ -125,14 +130,13 @@ function Home() {
               eyebrow="The fleet"
               title={
                 <>
-                  Chosen for <br />
-                  the journey.
+                  {t("Chosen for")} <br />
+                  {t("the journey.")}
                 </>
               }
             />
             <Reveal className="max-w-sm text-muted-foreground">
-              From executive sedans to luxury coaches — a fleet matched to every guest, group and
-              occasion.
+              {t("From executive sedans to luxury coaches — a fleet matched to every guest, group and occasion.")}
             </Reveal>
           </div>
           <FleetPreview />
@@ -147,16 +151,16 @@ function Home() {
               eyebrow="Pan-India presence"
               title={
                 <>
-                  45+ cities. <span className="text-foreground/40">One connected network.</span>
+                  {t("45+ cities.")} <span className="text-foreground/40">{t("One connected network.")}</span>
                 </>
               }
             />
             <Reveal delay={150} className="mt-12">
-              <p className="eyebrow mb-4 text-primary-tint">Key service hubs</p>
+              <p className="eyebrow mb-4 text-primary-tint">{t("Key service hubs")}</p>
               <p className="text-xl leading-relaxed text-foreground">{keyHubs.join(" · ")}</p>
-              <p className="eyebrow mb-4 mt-10">Extended network</p>
+              <p className="eyebrow mb-4 mt-10">{t("Extended network")}</p>
               <p className="leading-relaxed text-muted-foreground">
-                {extendedNetwork.join(" · ")} · +20 more locations
+                {extendedNetwork.join(" · ")} · {t("+20 more locations")}
               </p>
             </Reveal>
           </div>
@@ -173,10 +177,10 @@ function Home() {
             eyebrow="Global reach"
             title={
               <>
-                India to <span className="text-primary">the world.</span>
+                {t("India to")} <span className="text-primary">{t("the world.")}</span>
               </>
             }
-            intro="With a strong Pan-India presence and an expanding international mobility network, DC Cabs connects travelers, corporate teams and global travel partners with reliable ground transportation across key destinations."
+            intro={t("With a strong Pan-India presence and an expanding international mobility network, DC Cabs connects travelers, corporate teams and global travel partners with reliable ground transportation across key destinations.")}
           />
           <Reveal delay={100} className="mt-16 overflow-x-auto">
             <div className="min-w-[720px]">
@@ -185,7 +189,7 @@ function Home() {
           </Reveal>
           <Reveal className="mt-12">
             <CTALink to="/destinations" variant="outline">
-              Explore destinations
+              {t("Explore destinations")}
             </CTALink>
           </Reveal>
         </div>
@@ -198,8 +202,8 @@ function Home() {
             eyebrow="Why DC Cabs"
             title={
               <>
-                Why partners <br />
-                choose us.
+                {t("Why partners")} <br />
+                {t("choose us.")}
               </>
             }
             className="mb-16"
@@ -216,8 +220,8 @@ function Home() {
               eyebrow="India tours"
               title={
                 <>
-                  India, <br />
-                  your way.
+                  {t("India,")} <br />
+                  {t("your way.")}
                 </>
               }
             />
@@ -226,19 +230,19 @@ function Home() {
             </Reveal>
           </div>
           <div className="grid gap-4 md:grid-cols-3">
-            {tours.slice(0, 3).map((t, i) => (
-              <Reveal key={t.title} delay={i * 100} className="group">
+            {tours.slice(0, 3).map((tour, i) => (
+              <Reveal key={tour.title} delay={i * 100} className="group">
                 <Link to="/india-tours" className="block">
                   <div className="aspect-[3/4] overflow-hidden">
                     <img
-                      src={t.image ?? ""}
-                      alt={t.title}
+                      src={tour.image ?? ""}
+                      alt={t(tour.title)}
                       loading="lazy"
                       className="size-full object-cover transition-transform duration-[1400ms] group-hover:scale-105"
                     />
                   </div>
-                  <h3 className="font-display mt-6 text-2xl font-bold uppercase">{t.title}</h3>
-                  <p className="mt-2 text-muted-foreground">{t.body}</p>
+                  <h3 className="font-display mt-6 text-2xl font-bold uppercase">{t(tour.title)}</h3>
+                  <p className="mt-2 text-muted-foreground">{t(tour.body)}</p>
                 </Link>
               </Reveal>
             ))}
@@ -249,8 +253,8 @@ function Home() {
       <ClosingCTA
         title={
           <>
-            One partner. <br />
-            <span className="text-foreground/40">Multiple destinations.</span>
+            {t("One partner.")} <br />
+            <span className="text-foreground/40">{t("Multiple destinations.")}</span>
           </>
         }
         body="Whether your clients are traveling across India or exploring international destinations, DC Cabs provides a single point of coordination for ground mobility and customized travel."

@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { VehicleCategoryCard } from "@/components/booking/VehicleCategoryCard";
 import {
   canUseOnlineCheckout,
@@ -98,14 +98,31 @@ const MUMBAI_VEHICLE_CATEGORIES: Category[] = [
 ];
 
 describe("VehicleCategoryCard with Mumbai categories", () => {
-  it("renders Sedan with models and fixed rate card badge", () => {
+  it("renders Sedan with models and fixed pricing classification", () => {
     const sedan = MUMBAI_VEHICLE_CATEGORIES[0]!;
     render(<VehicleCategoryCard category={sedan} selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText("Sedan")).toBeDefined();
     expect(screen.getByText("Maruti Dzire · Alma")).toBeDefined();
     expect(screen.getByText(/Up to 4 passengers/)).toBeDefined();
-    expect(screen.getByText("Fixed Rate Card")).toBeDefined();
+    expect(screen.getByText("Fixed pricing category")).toBeDefined();
+  });
+
+  it("disables a catalog category when its verified capacity cannot fit the selected group", () => {
+    const onSelect = vi.fn();
+    render(
+      <VehicleCategoryCard
+        category={MUMBAI_VEHICLE_CATEGORIES[0]!}
+        selected={false}
+        disabled
+        onSelect={onSelect}
+      />,
+    );
+
+    const category = screen.getByRole("button", { name: /Sedan/ });
+    expect(category).toBeDisabled();
+    fireEvent.click(category);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   it("renders Luxury Van with models and Price on Request badges", () => {
@@ -116,8 +133,8 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     expect(screen.getByText("Mercedes GLE 350 · Toyota Vellfire · Mercedes V-Class")).toBeDefined();
     expect(screen.getByText(/Up to 7 passengers/)).toBeDefined();
     expect(screen.getByText("Price on Request")).toBeDefined();
-    expect(screen.getByText("Custom Quote")).toBeDefined();
-    expect(screen.getByText("Select for quotation")).toBeDefined();
+    expect(screen.getByText("Custom quotation")).toBeDefined();
+    expect(screen.getByText("Request quote")).toBeDefined();
   });
 
   it("renders Group / Coach with models and Price on Request badges", () => {
@@ -170,6 +187,6 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
 
     expect(screen.getByText("Pricing classification pending")).toBeDefined();
     expect(screen.queryByText("Price on Request")).toBeNull();
-    expect(screen.queryByText("Fixed Rate Card")).toBeNull();
+    expect(screen.queryByText("Fixed pricing category")).toBeNull();
   });
 });

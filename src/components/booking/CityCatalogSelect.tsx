@@ -1,0 +1,108 @@
+import { useMemo, useState } from "react";
+import { cityDisplayName, filterSupportedCities } from "@/lib/booking-selection";
+import type { SupportedCity } from "@/lib/booking-catalog";
+import { useSiteLanguage } from "@/lib/site-language";
+
+export function CityCatalogSelect({
+  cities,
+  selectedCityId,
+  loading,
+  error,
+  onRetry,
+  onSelect,
+}: {
+  cities: SupportedCity[];
+  selectedCityId: string;
+  loading: boolean;
+  error: string;
+  onRetry: () => void;
+  onSelect: (cityId: string) => void;
+}) {
+  const { t } = useSiteLanguage();
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const filtered = useMemo(() => filterSupportedCities(cities, query), [cities, query]);
+  const selected = cities.find((city) => city.id === selectedCityId);
+
+  return (
+    <div>
+      <label htmlFor="booking-city-search" className="eyebrow mb-2 block text-foreground/70">
+        {t("City")}
+      </label>
+      <div
+        className="relative"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+        }}
+      >
+        <input
+          id="booking-city-search"
+          type="search"
+          value={open ? query : selected ? cityDisplayName(selected) : query}
+          disabled={loading || Boolean(error)}
+          placeholder={loading ? t("Loading supported cities…") : t("Search supported Indian cities")}
+          aria-expanded={open}
+          aria-controls="booking-city-options"
+          onFocus={() => {
+            setQuery("");
+            setOpen(true);
+          }}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+          }}
+          className="w-full border border-border bg-background px-4 py-4 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+        />
+        {open ? (
+          <div
+            id="booking-city-options"
+            role="listbox"
+            aria-label={t("Supported Indian cities")}
+            className="absolute z-40 mt-1 max-h-72 w-full overflow-y-auto border border-border bg-charcoal shadow-2xl"
+          >
+            {filtered.length ? (
+              filtered.map((city) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={city.id === selectedCityId}
+                  key={city.id}
+                  onClick={() => {
+                    onSelect(city.id);
+                    setQuery("");
+                    setOpen(false);
+                  }}
+                  className={`flex min-h-12 w-full items-center justify-between border-b border-border/50 px-4 py-3 text-left text-sm transition hover:bg-surface ${city.id === selectedCityId ? "bg-surface font-semibold text-primary" : "text-foreground"}`}
+                >
+                  <span>{cityDisplayName(city)}</span>
+                  {city.id === selectedCityId ? (
+                    <span className="text-xs text-primary">{t("Selected")}</span>
+                  ) : null}
+                </button>
+              ))
+            ) : (
+              <p className="px-4 py-3 text-sm text-muted-foreground">
+                {query
+                  ? `${t("No supported city matches")} “${query}”.`
+                  : t("No supported Indian cities are available.")}
+              </p>
+            )}
+          </div>
+        ) : null}
+      </div>
+      {loading ? (
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {t("Loading supported cities from the DC Cabs catalog…")}
+        </p>
+      ) : null}
+      {error ? (
+        <div role="alert" className="mt-3 text-sm text-muted-foreground">
+          <p>{t(error)}</p>
+          <button type="button" className="mt-2 underline" onClick={onRetry}>
+            {t("Retry city catalog")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}

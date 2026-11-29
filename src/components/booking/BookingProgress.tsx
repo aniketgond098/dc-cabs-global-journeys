@@ -1,6 +1,7 @@
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { BookingButton } from "./BookingButton";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export function BookingProgress({
   step,
@@ -11,9 +12,10 @@ export function BookingProgress({
   onStep: (step: number) => void;
   canNavigateToStep?: (step: number) => boolean;
 }) {
+  const { t } = useSiteLanguage();
   const bookingSteps = [
-    "Route & schedule",
-    "Vehicle",
+    "Ride selection",
+    "Journey details",
     "Fare",
     "Guest details",
     "Review",
@@ -21,7 +23,7 @@ export function BookingProgress({
   ];
 
   return (
-    <nav aria-label="Booking progress" className="mb-10 border-y border-border py-5">
+    <nav aria-label={t("Booking progress")} className="mb-10 border-y border-border py-5">
       <ol className="grid grid-cols-3 gap-x-4 gap-y-5 md:grid-cols-6">
         {bookingSteps.map((label, index) => (
           <li key={label}>
@@ -45,7 +47,7 @@ export function BookingProgress({
               >
                 {index < step ? <Check className="size-3" /> : `0${index + 1}`}
               </span>
-              <span className="whitespace-normal text-[11px] leading-tight">{label}</span>
+              <span className="whitespace-normal text-[11px] leading-tight">{t(label)}</span>
             </BookingButton>
           </li>
         ))}

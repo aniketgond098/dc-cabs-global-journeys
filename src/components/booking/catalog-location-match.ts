@@ -1,3 +1,5 @@
+import { fetchBookingCatalog } from "@/lib/booking-catalog";
+
 export type CatalogLocation = {
   id: string;
   city_id: string;
@@ -48,7 +50,7 @@ export async function searchCatalogLocations(
 ): Promise<CatalogLocation[]> {
   const params = new URLSearchParams({ search: query });
   try {
-    const response = await fetch(
+    const response = await fetchBookingCatalog(
       `/api/v1/catalog/locations?${params}`,
       signal ? { signal } : undefined,
     );

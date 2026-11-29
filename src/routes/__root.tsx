@@ -4,6 +4,7 @@ import {
   Link,
   createRootRouteWithContext,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
   type ErrorComponentProps,
@@ -14,17 +15,25 @@ import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { Navbar } from "@/components/site/Navbar";
 import { Footer, WhatsAppFab } from "@/components/site/Footer";
+import { ScrollToTop } from "@/components/site/ScrollToTop";
+import { SiteLanguageProvider } from "@/components/site/SiteLanguageProvider";
+import { useSiteLanguage } from "@/lib/site-language";
 
 function NotFoundComponent() {
+  return <SiteLanguageProvider><NotFoundContent /></SiteLanguageProvider>;
+}
+
+function NotFoundContent() {
+  const { t } = useSiteLanguage();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
         <h1 className="font-display text-8xl font-bold">404</h1>
-        <h2 className="mt-4 text-xl font-semibold">Page not found</h2>
-        <p className="mt-2 text-sm text-muted-foreground">This route doesn't exist. Let's get you back on the road.</p>
+        <h2 className="mt-4 text-xl font-semibold">{t("Page not found")}</h2>
+        <p className="mt-2 text-sm text-muted-foreground">{t("This route doesn't exist. Let's get you back on the road.")}</p>
         <div className="mt-6">
           <Link to="/" className="inline-flex items-center justify-center bg-primary px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em] text-primary-foreground">
-            Go home
+            {t("Go home")}
           </Link>
         </div>
       </div>
@@ -39,11 +48,16 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
+  return <SiteLanguageProvider><ErrorContent router={router} reset={reset} /></SiteLanguageProvider>;
+}
+
+function ErrorContent({ router, reset }: { router: ReturnType<typeof useRouter>; reset: () => void }) {
+  const { t } = useSiteLanguage();
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
       <div className="max-w-md text-center">
-        <h1 className="text-xl font-semibold tracking-tight">This page didn't load</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Something went wrong on our end. You can try refreshing or head back home.</p>
+        <h1 className="text-xl font-semibold tracking-tight">{t("This page didn't load")}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{t("Something went wrong on our end. You can try refreshing or head back home.")}</p>
         <div className="mt-6 flex flex-wrap justify-center gap-2">
           <button
             onClick={() => {
@@ -52,9 +66,9 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             }}
             className="bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
           >
-            Try again
+            {t("Try again")}
           </button>
-          <a href="/" className="border border-input px-4 py-2 text-sm font-medium">Go home</a>
+          <a href="/" className="border border-input px-4 py-2 text-sm font-medium">{t("Go home")}</a>
         </div>
       </div>
     </div>
@@ -103,15 +117,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
     <QueryClientProvider client={queryClient}>
-      <Navbar />
-      <main>
-        <Outlet />
-      </main>
-      <Footer />
-      <WhatsAppFab />
+      <SiteLanguageProvider pathname={pathname}>
+        <ScrollToTop pathname={pathname} />
+        <Navbar />
+        <main>
+          <Outlet />
+        </main>
+        <Footer />
+        <WhatsAppFab />
+      </SiteLanguageProvider>
     </QueryClientProvider>
   );
 }

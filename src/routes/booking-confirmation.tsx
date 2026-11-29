@@ -1,5 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { homeLanguages } from "@/content/home-language";
+import { useSiteLanguage } from "@/lib/site-language";
 
 type BookingConfirmation = {
   booking_reference: string;
@@ -21,11 +23,28 @@ type BookingConfirmation = {
   vehicle_category?: { name?: string } | null;
 };
 
+function packageLabel(value: string, t: (source: string) => string) {
+  switch (value) {
+    case "4hr_40km":
+      return t("Local Rental – 4 Hours / 40 KM");
+    case "8hr_80km":
+      return t("Local Rental – 8 Hours / 80 KM");
+    case "airport_transfer":
+      return t("Airport Transfer");
+    case "outstation":
+      return t("Outstation");
+    default:
+      return t(value.replaceAll("_", " "));
+  }
+}
+
 export const Route = createFileRoute("/booking-confirmation")({
   component: BookingConfirmationPage,
 });
 
 function BookingConfirmationPage() {
+  const { t, language } = useSiteLanguage();
+  const locale = homeLanguages[language].htmlLang;
   const bookingId = new URLSearchParams(
     typeof window === "undefined" ? "" : window.location.search,
   ).get("booking_id");
@@ -60,7 +79,7 @@ function BookingConfirmationPage() {
           error?: { message?: string };
         };
         if (!response.ok || !body.booking)
-          throw new Error(body.error?.message ?? "Booking status could not be loaded.");
+          throw new Error("Booking status could not be loaded.");
         setBooking(body.booking);
         if (
           body.booking.payment_status === "pending" &&
@@ -71,7 +90,7 @@ function BookingConfirmationPage() {
         }
       } catch (cause: unknown) {
         if (!controller.signal.aborted)
-          setError(cause instanceof Error ? cause.message : "Booking status could not be loaded.");
+          setError("Booking status could not be loaded.");
       }
     };
     void loadStatus();
@@ -83,69 +102,71 @@ function BookingConfirmationPage() {
 
   return (
     <section className="container-x min-h-[70vh] py-28">
-      <p className="eyebrow text-primary">DC Cabs · Booking update</p>
+      <p className="eyebrow text-primary">{t("DC Cabs · Booking update")}</p>
       {booking ? (
         <div className="mt-8 max-w-3xl">
           <h1 className="font-display text-5xl font-bold uppercase">
             {booking.payment_status === "paid"
-              ? "Journey confirmed"
+              ? t("Journey confirmed")
               : booking.payment_status === "failed"
-                ? "Payment unsuccessful"
-                : "Payment status"}
+                ? t("Payment unsuccessful")
+                : t("Payment status")}
           </h1>
           <p className="mt-4 text-muted-foreground">
-            Booking {booking.booking_reference} · {booking.status.replaceAll("_", " ")}
+              {t("Booking")} {booking.booking_reference} · {t(booking.status.replaceAll("_", " "))}
           </p>
           <div className="mt-10 grid gap-4 border-t border-border py-8 sm:grid-cols-2">
             <p>
-              <span className="text-muted-foreground">Payment</span>
+              <span className="text-muted-foreground">{t("Payment")}</span>
               <br />
-              {booking.payment_status.replaceAll("_", " ")}
+              {t(booking.payment_status.replaceAll("_", " "))}
             </p>
             <p>
-              <span className="text-muted-foreground">Total</span>
+              <span className="text-muted-foreground">{t("Total")}</span>
               <br />
-              {booking.currency_code} {Number(booking.total_amount).toFixed(2)}
+              {new Intl.NumberFormat(locale, { style: "currency", currency: booking.currency_code }).format(Number(booking.total_amount))}
             </p>
             <p>
-              <span className="text-muted-foreground">Pickup</span>
+              <span className="text-muted-foreground">{t("Pickup")}</span>
               <br />
-              {new Date(booking.pickup_at).toLocaleString()}
+              {new Date(booking.pickup_at).toLocaleString(locale)}
             </p>
             <p>
-              <span className="text-muted-foreground">Route</span>
+              <span className="text-muted-foreground">{t("Route")}</span>
               <br />
-              {booking.origin_address ?? booking.origin_city?.name ?? "Origin"} →{" "}
-              {booking.destination_address ?? booking.destination_city?.name ?? "Destination"}
+              {booking.origin_address ?? booking.origin_city?.name ?? t("Origin")} →{" "}
+              {booking.destination_address ?? booking.destination_city?.name ?? t("Destination")}
             </p>
             {booking.route_distance_km !== null && booking.route_distance_km !== undefined ? (
               <p>
-                <span className="text-muted-foreground">Driving route estimate</span>
+                <span className="text-muted-foreground">{t("Driving route estimate")}</span>
                 <br />
-                {Number(booking.route_distance_km).toFixed(1)} km
+                {Number(booking.route_distance_km).toFixed(1)} {t("km")}
                 {booking.route_estimated_duration_hours !== null &&
                 booking.route_estimated_duration_hours !== undefined
-                  ? ` · about ${Math.round(Number(booking.route_estimated_duration_hours) * 60)} min`
+                  ? ` · ${t("about")} ${Math.round(Number(booking.route_estimated_duration_hours) * 60)} ${t("min")}`
                   : ""}
               </p>
             ) : null}
             <p>
-              <span className="text-muted-foreground">Vehicle</span>
+              <span className="text-muted-foreground">{t("Vehicle")}</span>
               <br />
-              {booking.vehicle_category?.name ?? booking.package_tier.replaceAll("_", " ")}
+              {booking.vehicle_category?.name
+                ? t(booking.vehicle_category.name)
+                : packageLabel(booking.package_tier, t)}
             </p>
             <p>
-              <span className="text-muted-foreground">Guest</span>
+              <span className="text-muted-foreground">{t("Guest")}</span>
               <br />
-              {booking.customer?.full_name ?? "Guest"} · {booking.passenger_count} passengers
+              {booking.customer?.full_name ?? t("Guest")} · {booking.passenger_count} {t("passengers")}
             </p>
           </div>
           <p className="text-sm text-muted-foreground">
             {booking.payment_status === "pending"
-              ? "The payment provider is still updating this booking. This page checks automatically; you can also check again below."
+              ? t("The payment provider is still updating this booking. This page checks automatically; you can also check again below.")
               : booking.payment_status === "failed"
-                ? "This booking has not been confirmed as paid. Contact DC Cabs for help before making another payment attempt."
-                : "Your payment has been recorded by the DC Cabs booking service."}
+                ? t("This booking has not been confirmed as paid. Contact DC Cabs for help before making another payment attempt.")
+                : t("Your payment has been recorded by the DC Cabs booking service.")}
           </p>
           {booking.payment_status === "pending" || booking.payment_status === "failed" ? (
             <button
@@ -156,20 +177,20 @@ function BookingConfirmationPage() {
               }}
               className="mt-5 border border-border px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em]"
             >
-              Check payment status again
+              {t("Check payment status again")}
             </button>
           ) : null}
           <Link
             to="/contact"
             className="mt-6 inline-block border border-border px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em]"
           >
-            Contact support
+            {t("Contact support")}
           </Link>
         </div>
       ) : (
         <div className="mt-8">
           <p role={error ? "alert" : "status"} className="text-muted-foreground">
-            {error || "Loading the latest booking status…"}
+            {error ? t(error) : t("Loading the latest booking status…")}
           </p>
           {error ? (
             <button
@@ -177,7 +198,7 @@ function BookingConfirmationPage() {
               onClick={() => setRetryCount((count) => count + 1)}
               className="mt-5 border border-border px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em]"
             >
-              Retry status lookup
+              {t("Retry status lookup")}
             </button>
           ) : null}
         </div>

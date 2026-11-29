@@ -1,30 +1,32 @@
 import { Link } from "@tanstack/react-router";
-import { contact, footerDestinations, nav } from "@/content/site";
+import { contact, nav } from "@/content/site";
 import { BusinessGstInformation } from "./BusinessGstInformation";
 import { Logo } from "./Navbar";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export function Footer() {
+  const { t, copy } = useSiteLanguage();
   return (
     <footer className="border-t border-border bg-background">
       <div className="container-x grid gap-14 py-20 md:grid-cols-12">
         <div className="md:col-span-5">
           <Logo className="w-52" />
           <p className="font-display mt-6 max-w-sm text-2xl font-bold uppercase">
-            Pan-India & International <br />
-            <span className="text-muted-foreground">Corporate Mobility & Travel Solutions</span>
+            {t("Pan-India & International")} <br />
+            <span className="text-muted-foreground">{t("Corporate Mobility & Travel Solutions")}</span>
           </p>
           <p className="mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
-            {footerDestinations}
+            {t("footer destinations")}
           </p>
         </div>
 
         <div className="md:col-span-3">
-          <p className="eyebrow mb-5">Explore</p>
+          <p className="eyebrow mb-5">{t("Explore")}</p>
           <ul className="space-y-3 text-sm">
             {nav.map((n) => (
               <li key={n.to}>
                 <Link to={n.to} className="text-foreground/75 transition-colors hover:text-primary">
-                  {n.label}
+                  {copy.nav[nav.indexOf(n)] ?? n.label}
                 </Link>
               </li>
             ))}
@@ -32,11 +34,11 @@ export function Footer() {
         </div>
 
         <div className="md:col-span-4">
-          <p className="eyebrow mb-5">Contact</p>
+          <p className="eyebrow mb-5">{t("Contact")}</p>
           <ul className="space-y-3 text-sm">
             <li className="text-foreground">
               {contact.person}
-              <span className="block text-muted-foreground">{contact.role}</span>
+              <span className="block text-muted-foreground">{t(contact.role)}</span>
             </li>
             <li>
               <a href={contact.phoneHref} className="text-foreground/75 hover:text-primary">
@@ -50,7 +52,7 @@ export function Footer() {
                 rel="noreferrer"
                 className="text-foreground/75 hover:text-primary"
               >
-                WhatsApp
+                {t("WhatsApp")}
               </a>
             </li>
             <li>
@@ -58,14 +60,14 @@ export function Footer() {
                 {contact.email}
               </a>
             </li>
-            <li className="text-foreground/75">45+ cities across India</li>
+            <li className="text-foreground/75">{t("45+ cities across India")}</li>
           </ul>
         </div>
       </div>
       <BusinessGstInformation />
       <div className="border-t border-border">
         <div className="container-x flex flex-col justify-between gap-2 py-6 text-xs text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} DC Cabs. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} DC Cabs. {t("All rights reserved.")}</p>
           <p>{contact.website}</p>
         </div>
       </div>
@@ -74,12 +76,13 @@ export function Footer() {
 }
 
 export function WhatsAppFab() {
+  const { t } = useSiteLanguage();
   return (
     <a
       href={contact.whatsappHref}
       target="_blank"
       rel="noreferrer"
-      aria-label="Chat with DC Cabs on WhatsApp"
+      aria-label={t("Chat with DC Cabs on WhatsApp")}
       className="fixed bottom-5 right-5 z-40 grid size-14 place-items-center rounded-full bg-whatsapp text-foreground shadow-2xl transition-transform duration-300 hover:scale-105"
     >
       <svg viewBox="0 0 24 24" className="size-7 fill-current" aria-hidden>

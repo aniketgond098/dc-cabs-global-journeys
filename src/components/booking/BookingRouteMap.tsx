@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import "maplibre-gl/dist/maplibre-gl.css";
 import type { JourneyLocation } from "./LocationSearch";
 import { getMapStyle } from "@/lib/map/style";
+import { useSiteLanguage } from "@/lib/site-language";
 import {
   defaultRoutingProvider,
   type RouteEstimate,
@@ -10,12 +11,12 @@ import {
 
 export type { RouteEstimate };
 
-function createPickupMarkerElement(): HTMLElement {
+function createPickupMarkerElement(label: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "dc-map-marker-pickup relative flex items-center justify-center";
   el.style.width = "28px";
   el.style.height = "28px";
-  el.setAttribute("aria-label", "Pickup location");
+  el.setAttribute("aria-label", label);
 
   // Subtle pulsing radar ring
   const pulse = document.createElement("div");
@@ -37,12 +38,12 @@ function createPickupMarkerElement(): HTMLElement {
   return el;
 }
 
-function createDestinationMarkerElement(): HTMLElement {
+function createDestinationMarkerElement(label: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "dc-map-marker-dest relative flex flex-col items-center justify-center";
   el.style.width = "32px";
   el.style.height = "38px";
-  el.setAttribute("aria-label", "Destination location");
+  el.setAttribute("aria-label", label);
 
   // Custom SVG teardrop pin in DC Red with subtle glow
   el.innerHTML = `
@@ -54,12 +55,12 @@ function createDestinationMarkerElement(): HTMLElement {
   return el;
 }
 
-function createStopMarkerElement(index: number): HTMLElement {
+function createStopMarkerElement(index: number, label: string): HTMLElement {
   const el = document.createElement("div");
   el.className = "dc-map-marker-stop relative flex items-center justify-center";
   el.style.width = "26px";
   el.style.height = "26px";
-  el.setAttribute("aria-label", `Stop ${index}`);
+  el.setAttribute("aria-label", `${label} ${index}`);
 
   const ring = document.createElement("div");
   ring.className =
@@ -85,6 +86,7 @@ export function BookingRouteMap({
   onRoute: (estimate: RouteEstimate | null) => void;
   routingProvider?: RoutingProvider;
 }) {
+  const { t } = useSiteLanguage();
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<import("maplibre-gl").Map | null>(null);
   const pickupMarkerRef = useRef<import("maplibre-gl").Marker | null>(null);
@@ -173,7 +175,7 @@ export function BookingRouteMap({
       // Update pickup marker
       if (pickupCoordinates) {
         if (!pickupMarkerRef.current) {
-          const el = createPickupMarkerElement();
+          const el = createPickupMarkerElement(t("Pickup location"));
           pickupMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "center" });
         }
         pickupMarkerRef.current.setLngLat(pickupCoordinates).addTo(map);
@@ -187,7 +189,7 @@ export function BookingRouteMap({
       stopMarkersRef.current = [];
       activeStops.forEach((stop, idx) => {
         if (stop.coordinates) {
-          const stopEl = createStopMarkerElement(idx + 1);
+          const stopEl = createStopMarkerElement(idx + 1, t("Stop"));
           const sm = new maplibregl.Marker({ element: stopEl, anchor: "center" });
           sm.setLngLat(stop.coordinates).addTo(map);
           stopMarkersRef.current.push(sm);
@@ -197,7 +199,7 @@ export function BookingRouteMap({
       // Update destination marker
       if (destinationCoordinates) {
         if (!destinationMarkerRef.current) {
-          const el = createDestinationMarkerElement();
+          const el = createDestinationMarkerElement(t("Destination location"));
           destinationMarkerRef.current = new maplibregl.Marker({ element: el, anchor: "bottom" });
         }
         destinationMarkerRef.current.setLngLat(destinationCoordinates).addTo(map);
@@ -444,13 +446,13 @@ export function BookingRouteMap({
   return (
     <div className="relative min-h-[300px] overflow-hidden border border-border bg-charcoal md:min-h-[360px]">
       <div className="absolute inset-0">
-        <div ref={containerRef} className="h-full w-full" aria-label="Interactive route map" />
+        <div ref={containerRef} className="h-full w-full" aria-label={t("Interactive route map")} />
       </div>
 
       {!pickup && !destination ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-background/55 p-8 text-center backdrop-blur-[1px]">
           <p className="max-w-sm text-sm text-foreground/80">
-            Select your pickup and destination to preview your journey.
+            {t("Select your pickup and destination to preview your journey.")}
           </p>
         </div>
       ) : null}
@@ -458,8 +460,7 @@ export function BookingRouteMap({
       {coordinatesUnavailable ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-background/80 p-8 text-center backdrop-blur-[1px]">
           <p className="max-w-sm text-sm leading-relaxed text-foreground/80">
-            A route preview is not available for this journey yet. You can continue to get your
-            fare.
+            {t("A route preview is not available for this journey yet. You can continue to get your fare.")}
           </p>
         </div>
       ) : null}
@@ -470,16 +471,16 @@ export function BookingRouteMap({
           className="absolute inset-0 grid place-items-center bg-[radial-gradient(ellipse_at_center,_#242326_0%,_#131315_70%)] p-8 text-center"
         >
           <div>
-            <p className="eyebrow text-primary">Journey preview</p>
+            <p className="eyebrow text-primary">{t("Journey preview")}</p>
             <p className="mt-4 max-w-sm text-sm leading-relaxed text-muted-foreground">
-              {mapError}
+              {t(mapError)}
             </p>
             <button
               type="button"
               onClick={() => setRetryCount((count) => count + 1)}
               className="mt-4 text-xs font-semibold uppercase tracking-widest text-primary underline underline-offset-4"
             >
-              Retry
+              {t("Retry")}
             </button>
           </div>
         </div>
@@ -490,20 +491,20 @@ export function BookingRouteMap({
           role="status"
           className="absolute bottom-3 left-3 max-w-[80%] border border-border/60 bg-background/95 px-3 py-2 text-xs text-foreground shadow-lg backdrop-blur-sm"
         >
-          {routeError}{" "}
+          {t(routeError)}{" "}
           <button
             type="button"
             onClick={() => setRetryCount((count) => count + 1)}
             className="ml-2 font-medium text-primary underline underline-offset-2"
           >
-            Retry
+            {t("Retry")}
           </button>
         </p>
       ) : null}
 
       {pickup && destination && !mapReady && !mapError && !coordinatesUnavailable ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-charcoal/70 p-8 text-center">
-          <p className="text-sm text-muted-foreground">Loading your route preview…</p>
+          <p className="text-sm text-muted-foreground">{t("Loading your route preview…")}</p>
         </div>
       ) : null}
     </div>

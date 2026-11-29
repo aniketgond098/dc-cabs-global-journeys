@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BusinessGstInformation } from "@/components/site/BusinessGstInformation";
+import { useSiteLanguage } from "@/lib/site-language";
 
 declare global {
   interface Window {
@@ -49,6 +50,7 @@ async function ensureCheckoutScript(): Promise<void> {
 }
 
 export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
+  const { t } = useSiteLanguage();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [statusCheckAvailable, setStatusCheckAvailable] = useState(false);
@@ -71,8 +73,7 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
       });
       const result = (await response.json()) as GatewayOrder | { error?: { message?: string } };
       if (!response.ok || !("orderId" in result)) {
-        const errorMessage = "error" in result ? result.error?.message : undefined;
-        throw new Error(errorMessage ?? "Payment could not be started.");
+        throw new Error("Payment could not be started.");
       }
       await ensureCheckoutScript();
       if (!window.Razorpay) throw new Error("Checkout could not be loaded.");
@@ -127,16 +128,16 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
       });
       gateway.open();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Payment could not be started.");
+      setMessage("Payment could not be started.");
       setBusy(false);
     }
   }
 
   return (
     <div className="border border-border bg-charcoal p-6">
-      <p className="eyebrow text-primary">Secure payment</p>
+      <p className="eyebrow text-primary">{t("Secure payment")}</p>
       <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-        Total payable
+        {t("Total payable")}
       </p>
       <p className="mt-1 font-display text-3xl font-bold">
         {booking.currency} {booking.total.toFixed(2)}
@@ -144,20 +145,20 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
       {booking.subtotal !== undefined && booking.tax !== undefined ? (
         <dl className="mt-4 space-y-2 border-t border-border/70 pt-4 text-sm">
           <div className="flex justify-between gap-4 text-muted-foreground">
-            <dt>Fare subtotal</dt>
+            <dt>{t("Fare subtotal")}</dt>
             <dd>
               {booking.currency} {booking.subtotal.toFixed(2)}
             </dd>
           </div>
           <div className="flex justify-between gap-4 text-muted-foreground">
-            <dt>GST</dt>
+            <dt>{t("GST")}</dt>
             <dd>
               {booking.currency} {booking.tax.toFixed(2)}
             </dd>
           </div>
         </dl>
       ) : null}
-      <p className="mt-2 text-sm text-muted-foreground">Booking {booking.bookingReference}</p>
+      <p className="mt-2 text-sm text-muted-foreground">{t("Booking")} {booking.bookingReference}</p>
       <BusinessGstInformation compact />
       <button
         type="button"
@@ -165,11 +166,11 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
         disabled={busy}
         className="mt-6 w-full bg-primary px-5 py-4 text-xs font-bold uppercase tracking-[0.2em] text-primary-foreground disabled:opacity-50"
       >
-        {busy ? "Opening secure checkout…" : "Pay securely"}
+        {busy ? t("Opening secure checkout…") : t("Pay securely")}
       </button>
       {message ? (
         <p role="status" className="mt-4 text-sm text-muted-foreground">
-          {message}
+          {t(message)}
         </p>
       ) : null}
       {statusCheckAvailable ? (
@@ -177,7 +178,7 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
           href={statusHref}
           className="mt-4 inline-block text-xs font-semibold uppercase tracking-wider text-primary underline"
         >
-          Check secure booking status
+          {t("Check secure booking status")}
         </a>
       ) : null}
     </div>

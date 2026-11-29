@@ -7,14 +7,14 @@ describe("booking progress navigation", () => {
     const onStep = vi.fn();
     render(<BookingProgress step={1} onStep={onStep} canNavigateToStep={(index) => index <= 1} />);
 
-    const routeStep = screen.getByRole("button", { name: /route & schedule/i });
-    const vehicleStep = screen.getByRole("button", { name: /vehicle/i });
+    const rideSelectionStep = screen.getByRole("button", { name: /ride selection/i });
+    const journeyDetailsStep = screen.getByRole("button", { name: /journey details/i });
     const fareStep = screen.getByRole("button", { name: /fare/i });
-    expect(routeStep).not.toBeDisabled();
-    expect(vehicleStep).not.toBeDisabled();
+    expect(rideSelectionStep).not.toBeDisabled();
+    expect(journeyDetailsStep).not.toBeDisabled();
     expect(fareStep).toBeDisabled();
 
-    fireEvent.click(routeStep);
+    fireEvent.click(rideSelectionStep);
     expect(onStep).toHaveBeenCalledWith(0);
   });
 });

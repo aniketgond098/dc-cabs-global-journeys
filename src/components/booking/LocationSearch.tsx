@@ -10,6 +10,7 @@ import {
   type GeocodingProvider,
   type GeocodingSuggestion,
 } from "@/lib/map/geocoding";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export type JourneyLocation = {
   id?: string;
@@ -46,6 +47,7 @@ export function LocationSearch({
   disabledMessage?: string;
   geocodingProvider?: GeocodingProvider;
 }) {
+  const { t, language } = useSiteLanguage();
   const [query, setQuery] = useState(value?.label ?? "");
   const [catalogLocations, setCatalogLocations] = useState<CatalogLocation[]>([]);
   const [suggestions, setSuggestions] = useState<GeocodingSuggestion[]>([]);
@@ -149,7 +151,7 @@ export function LocationSearch({
         isCityScoped && cityName ? `${query.trim()}, ${cityName}, India` : query.trim();
 
       void geocodingProvider
-        .search(geocodeQuery, controller.signal)
+        .search(geocodeQuery, controller.signal, language)
         .then((results) => {
           if (active) {
             setSuggestions(results);
@@ -170,7 +172,7 @@ export function LocationSearch({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [query, retryCount, open, geocodingProvider, isCityScoped, cityName, value]);
+  }, [query, retryCount, open, geocodingProvider, isCityScoped, cityName, value, language]);
 
   function selectCatalog(entry: CatalogLocation) {
     selectionRequestRef.current += 1;
@@ -246,7 +248,7 @@ export function LocationSearch({
                 ? await findCatalogMatch(suggestion.placeFormatted, coordinates)
                 : null);
           } catch (cause) {
-            if (cause instanceof CatalogLookupError) setCatalogError(cause.message);
+            if (cause instanceof CatalogLookupError) setCatalogError("DC Cabs locations are temporarily unavailable. Please try again.");
           }
         }
       } else {
@@ -294,13 +296,9 @@ export function LocationSearch({
     } catch (cause) {
       if (selectionRequest !== selectionRequestRef.current) return;
       if (cause instanceof CatalogLookupError) {
-        setCatalogError(cause.message);
+        setCatalogError("DC Cabs locations are temporarily unavailable. Please try again.");
       } else {
-        setGeocodingError(
-          cause instanceof Error
-            ? cause.message
-            : "Location search is unavailable. Please try again.",
-        );
+        setGeocodingError("Location search is unavailable. Please try again.");
       }
     } finally {
       if (selectionRequest === selectionRequestRef.current) setBusy(false);
@@ -322,9 +320,9 @@ export function LocationSearch({
           placeholder ??
           (isCityScoped
             ? cityName
-              ? `Search home address, hotel, colony or airport in ${cityName}…`
-              : "Search address or place…"
-            : "Search any dropoff address, airport, hotel, city or landmark…")
+              ? `${t("Search home address, hotel, colony or airport in")} ${cityName}…`
+              : t("Search address or place…")
+            : t("Search any dropoff address, airport, hotel, city or landmark…"))
         }
         aria-expanded={open}
         aria-controls={`location-options-${label}`}
@@ -359,14 +357,13 @@ export function LocationSearch({
         >
           {isCityScoped && !query.trim() ? (
             <div className="border-b border-border bg-surface/40 px-4 py-2.5 text-xs text-muted-foreground">
-              💡 Type your exact home address, hotel, apartment, or colony in {cityName} above, or
-              choose a hub below.
+              💡 {t("Type your exact home address, hotel, apartment, or colony in")} {cityName} {t("above, or choose a hub below.")}
             </div>
           ) : null}
 
           {displayedCatalogLocations.length ? (
             <p className="border-b border-border px-4 py-2 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-primary-tint">
-              {isCityScoped && cityName ? `${cityName} Key Hubs & Locations` : "DC Cabs locations"}
+              {isCityScoped && cityName ? `${cityName} ${t("Key Hubs & Locations")}` : t("DC Cabs locations")}
             </p>
           ) : null}
           {displayedCatalogLocations.map((entry) => (
@@ -382,16 +379,16 @@ export function LocationSearch({
                 <span className="block text-sm font-semibold text-foreground">{entry.name}</span>
                 {entry.kind === "airport" ? (
                   <span className="rounded bg-primary/20 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                    Airport
+                    {t("Airport")}
                   </span>
                 ) : entry.kind === "railway_station" ? (
                   <span className="rounded bg-foreground/10 px-1.5 py-0.5 text-[10px] font-medium text-foreground/80">
-                    Station
+                    {t("Station")}
                   </span>
                 ) : null}
               </div>
               <span className="mt-0.5 block text-xs text-muted-foreground">
-                {entry.address ? `${entry.address} · DC Cabs location` : "DC Cabs location"}
+                {entry.address ? `${entry.address} · ${t("DC Cabs location")}` : t("DC Cabs location")}
               </span>
             </button>
           ))}
@@ -399,8 +396,8 @@ export function LocationSearch({
           {suggestions.length ? (
             <p className="border-b border-border px-4 py-2 text-[0.65rem] font-bold uppercase tracking-[0.16em] text-muted-foreground">
               {isCityScoped
-                ? `Addresses & Localities in ${cityName ?? "city"}`
-                : "Other places · availability checked before booking"}
+                ? `${t("Addresses & Localities in")} ${cityName ?? t("city")}`
+                : t("Other places · availability checked before booking")}
             </p>
           ) : null}
           {suggestions.map((suggestion) => (
@@ -418,15 +415,15 @@ export function LocationSearch({
                   {suggestion.name}
                 </span>
                 {isCityScoped ? (
-                  <span className="text-[10px] text-muted-foreground font-medium">Address</span>
+                  <span className="text-[10px] text-muted-foreground font-medium">{t("Address")}</span>
                 ) : null}
               </div>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {suggestion.placeFormatted ?? "Address / Place location"}
+                {suggestion.placeFormatted ?? t("Address / Place location")}
               </span>
               {!isCityScoped ? (
                 <span className="mt-1 block text-[0.65rem] text-muted-foreground">
-                  We’ll confirm whether this place is available for online booking.
+                  {t("We’ll confirm whether this place is available for online booking.")}
                 </span>
               ) : null}
             </button>
@@ -445,10 +442,10 @@ export function LocationSearch({
               className="block w-full border-b border-border bg-surface/30 px-4 py-3 text-left transition hover:bg-surface focus:bg-surface focus:outline-none"
             >
               <span className="block text-sm font-semibold text-primary">
-                📍 Use &ldquo;{query.trim()}&rdquo; as a custom address
+                📍 {t("Use “{address}” as a custom address").replace("{address}", query.trim())}
               </span>
               <span className="mt-0.5 block text-xs text-muted-foreground">
-                Address will be checked for service availability before a fare is created
+                {t("Address will be checked for service availability before a fare is created")}
               </span>
             </button>
           ) : null}
@@ -456,10 +453,10 @@ export function LocationSearch({
           {!displayedCatalogLocations.length && !suggestions.length ? (
             <p className="px-4 py-3 text-sm text-muted-foreground">
               {busy || catalogSearching || geocodingSearching
-                ? "Searching places…"
+                ? t("Searching places…")
                 : isCityScoped
-                  ? `No matching places found in ${cityName ?? "this city"}. You can type your exact address above.`
-                  : "No matching places found."}
+                  ? `${t("No matching places found in")} ${cityName ?? t("this city")}. ${t("You can type your exact address above.")}`
+                  : t("No matching places found.")}
             </p>
           ) : null}
         </div>
@@ -467,13 +464,13 @@ export function LocationSearch({
       {value ? (
         <p className="mt-2 text-xs text-muted-foreground">
           {value.bookable && value.source === "catalog"
-            ? "Verified DC Cabs catalog location · available for online booking"
-            : "Customer address · service area and route checked by the server when pricing"}
+            ? t("Verified DC Cabs catalog location · available for online booking")
+            : t("Customer address · service area and route checked by the server when pricing")}
         </p>
       ) : null}
       {catalogError ? (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
-          {catalogError}{" "}
+          {t(catalogError)}{" "}
           <button
             type="button"
             onClick={() => {
@@ -482,18 +479,18 @@ export function LocationSearch({
             }}
             className="underline underline-offset-2"
           >
-            Try again
+            {t("Try again")}
           </button>
         </p>
       ) : null}
       {selectionError ? (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
-          {selectionError}
+          {t(selectionError)}
         </p>
       ) : null}
       {geocodingError ? (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
-          {geocodingError}{" "}
+          {t(geocodingError)}{" "}
           <button
             type="button"
             onClick={() => {
@@ -502,7 +499,7 @@ export function LocationSearch({
             }}
             className="underline underline-offset-2"
           >
-            Try again
+            {t("Try again")}
           </button>
         </p>
       ) : null}

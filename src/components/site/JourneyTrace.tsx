@@ -1,5 +1,6 @@
 import { cn } from "@/lib/utils";
 import { useInView } from "./Reveal";
+import { useSiteLanguage } from "@/lib/site-language";
 
 const stages = [
   { k: "Flight tracked", v: "Pickup timed to the actual arrival" },
@@ -11,6 +12,7 @@ const stages = [
 
 /** Editorial visualization of a DC Cabs transfer, built only from the company's stated capabilities. */
 export function JourneyTrace({ className }: { className?: string }) {
+  const { t } = useSiteLanguage();
   const { ref, inView } = useInView<HTMLDivElement>(0.25);
   const path = "M40,470 C120,470 120,360 200,340 S300,250 260,180 S300,60 420,50";
   return (
@@ -32,10 +34,10 @@ export function JourneyTrace({ className }: { className?: string }) {
             <animateMotion dur="6s" repeatCount="indefinite" path={path} />
           </circle>
         )}
-        <text x={56} y={490} className="fill-foreground/60 text-[11px] tracking-[0.2em]">AIRPORT</text>
-        <text x={330} y={84} className="fill-foreground/60 text-[11px] tracking-[0.2em]">DESTINATION</text>
+        <text x={56} y={490} className="fill-foreground/60 text-[11px] tracking-[0.2em]">{t("AIRPORT")}</text>
+        <text x={330} y={84} className="fill-foreground/60 text-[11px] tracking-[0.2em]">{t("DESTINATION")}</text>
       </svg>
-      <p className="eyebrow relative">A DC Cabs transfer</p>
+      <p className="eyebrow relative">{t("A DC Cabs transfer")}</p>
       <ol className="relative ml-auto w-full max-w-[15rem] space-y-4">
         {stages.map((s, i) => (
           <li
@@ -44,8 +46,8 @@ export function JourneyTrace({ className }: { className?: string }) {
             style={{ transitionDelay: `${400 + i * 250}ms` }}
           >
             <p className="text-sm font-bold tabular-nums text-primary-tint">0{i + 1}</p>
-            <p className="text-sm font-semibold text-foreground">{s.k}</p>
-            <p className="text-xs text-muted-foreground">{s.v}</p>
+            <p className="text-sm font-semibold text-foreground">{t(s.k)}</p>
+            <p className="text-xs text-muted-foreground">{t(s.v)}</p>
           </li>
         ))}
       </ol>

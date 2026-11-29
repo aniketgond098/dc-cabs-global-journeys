@@ -6,7 +6,7 @@ export type GeocodingSuggestion = {
 };
 
 export interface GeocodingProvider {
-  search(query: string, signal?: AbortSignal): Promise<GeocodingSuggestion[]>;
+  search(query: string, signal?: AbortSignal, language?: string): Promise<GeocodingSuggestion[]>;
 }
 
 /**
@@ -25,14 +25,14 @@ export class PhotonGeocodingProvider implements GeocodingProvider {
       (import.meta.env["VITE_GEOCODING_API_URL"]?.trim() || "https://photon.komoot.io/api");
   }
 
-  async search(query: string, signal?: AbortSignal): Promise<GeocodingSuggestion[]> {
+  async search(query: string, signal?: AbortSignal, language = "en"): Promise<GeocodingSuggestion[]> {
     const trimmed = query.trim().replaceAll(";", " ");
     if (trimmed.length < 2) return [];
 
     const params = new URLSearchParams({
       q: trimmed,
       limit: "6",
-      lang: "en",
+      lang: language.split("-")[0] || "en",
     });
 
     const url = `${this.baseUrl.replace(/\/$/, "")}/?${params.toString()}`;

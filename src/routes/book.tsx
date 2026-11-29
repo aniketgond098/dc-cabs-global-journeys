@@ -7,12 +7,31 @@ import { JourneyLocation, LocationSearch } from "@/components/booking/LocationSe
 import type { CatalogLocation } from "@/components/booking/catalog-location-match";
 import { PaymentCheckout } from "@/components/booking/PaymentCheckout";
 import { VehicleCategoryCard } from "@/components/booking/VehicleCategoryCard";
+import { CityCatalogSelect } from "@/components/booking/CityCatalogSelect";
 import { canUseOnlineCheckout, type Category } from "@/components/booking/vehicle-category";
 import { canContinueJourney } from "@/lib/booking-journey";
-import { loadCityLocations, loadSupportedCities, type SupportedCity } from "@/lib/booking-catalog";
-import { buildQuoteRequestPayload, hasUnsupportedIntermediateStops } from "@/lib/booking-request";
+import { useSiteLanguage } from "@/lib/site-language";
+import { homeLanguages } from "@/content/home-language";
+import {
+  fetchBookingCatalog,
+  isLocalCatalogMockEnabled,
+  loadCityLocations,
+  loadSupportedCities,
+  type SupportedCity,
+} from "@/lib/booking-catalog";
+import {
+  buildQuoteRequestPayload,
+  hasUnsupportedIntermediateStops,
+  validateRentalInputs,
+} from "@/lib/booking-request";
 import { validateCustomerDetails } from "@/lib/booking-customer-details";
 import { dateInTimeZone, pickupDateTimeToIso } from "@/lib/booking-time";
+import {
+  canContinueRideSelection,
+  categoryFareAvailability,
+  cityDisplayName,
+  cityHasApprovedOnlineRateCard,
+} from "@/lib/booking-selection";
 
 type TripType = "local" | "outstation" | "airport_transfer";
 type Quote = {
@@ -53,10 +72,10 @@ function todayDate(timeZone?: string) {
   return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
 }
 
-function money(value: unknown, currency: string) {
+function money(value: unknown, currency: string, locale = "en-IN") {
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amount);
+  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
 }
 
 function titleForComponent(value: string) {
@@ -97,6 +116,7 @@ function JourneyRow({
   value: string;
   onEdit: () => void;
 }) {
+  const { t } = useSiteLanguage();
   return (
     <div className="flex items-start justify-between gap-4 border-b border-border py-4">
       <div>
@@ -108,7 +128,7 @@ function JourneyRow({
         onClick={onEdit}
         className="text-xs uppercase tracking-widest text-primary hover:text-primary-tint"
       >
-        Edit
+        {t("Edit")}
       </button>
     </div>
   );
@@ -129,21 +149,22 @@ export const Route = createFileRoute("/book")({
 });
 
 function BookingPage() {
-  const [step, setStep] = useState(1);
+  const { language, t } = useSiteLanguage();
+  const [step, setStep] = useState(0);
+  const previousStepRef = useRef(step);
   const [cityId, setCityId] = useState("");
   const [cities, setCities] = useState<SupportedCity[]>([]);
   const [citiesLoading, setCitiesLoading] = useState(true);
   const [citiesError, setCitiesError] = useState("");
   const [cityCatalogRetry, setCityCatalogRetry] = useState(0);
-  const [citySearchQuery, setCitySearchQuery] = useState("");
-  const [cityDropdownOpen, setCityDropdownOpen] = useState(false);
-  const cityDropdownRef = useRef<HTMLDivElement | null>(null);
   const [cityLocations, setCityLocations] = useState<CatalogLocation[]>([]);
   const [locationsLoading, setLocationsLoading] = useState(false);
   const [locationsError, setLocationsError] = useState("");
   const [locationsRetry, setLocationsRetry] = useState(0);
   const [tripType, setTripType] = useState<TripType>("local");
   const [packageTier, setPackageTier] = useState("4hr_40km");
+  const [rentalDistanceKm, setRentalDistanceKm] = useState("");
+  const [rentalDurationHours, setRentalDurationHours] = useState("");
   const [pickup, setPickup] = useState<JourneyLocation | null>(null);
   const [stops, setStops] = useState<JourneyLocation[]>([]);
   const [destination, setDestination] = useState<JourneyLocation | null>(null);
@@ -172,6 +193,12 @@ function BookingPage() {
   const [idempotencyKey, setIdempotencyKey] = useState("");
 
   useEffect(() => {
+    if (previousStepRef.current === step) return;
+    previousStepRef.current = step;
+    window.scrollTo(0, 0);
+  }, [step]);
+
+  useEffect(() => {
     const controller = new AbortController();
     setCitiesLoading(true);
     setCitiesError("");
@@ -181,16 +208,14 @@ function BookingPage() {
     void (async () => {
       try {
         const activeCities = await loadSupportedCities((input, init) =>
-          fetch(input, { ...init, signal: controller.signal }),
+          fetchBookingCatalog(input, { ...init, signal: controller.signal }),
         );
         setCities(activeCities);
         if (!activeCities.length)
           setCitiesError("No cities are currently available for online booking.");
       } catch (cause) {
         if (!controller.signal.aborted) {
-          setCitiesError(
-            cause instanceof Error ? cause.message : "Supported cities could not be loaded.",
-          );
+          setCitiesError("Supported cities could not be loaded.");
         }
       } finally {
         if (!controller.signal.aborted) setCitiesLoading(false);
@@ -211,7 +236,7 @@ function BookingPage() {
     setLocationsLoading(true);
     setLocationsError("");
     void loadCityLocations(cityId, (input, init) =>
-      fetch(input, { ...init, signal: controller.signal }),
+      fetchBookingCatalog(input, { ...init, signal: controller.signal }),
     )
       .then((result) => {
         setCityLocations(result);
@@ -220,9 +245,7 @@ function BookingPage() {
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted) {
-          setLocationsError(
-            cause instanceof Error ? cause.message : "DC Cabs locations could not be loaded.",
-          );
+          setLocationsError("DC Cabs locations could not be loaded.");
         }
       })
       .finally(() => {
@@ -231,19 +254,12 @@ function BookingPage() {
     return () => controller.abort();
   }, [cityId, locationsRetry]);
 
-  useEffect(() => {
-    function handleClickOutside(event: MouseEvent) {
-      if (cityDropdownRef.current && !cityDropdownRef.current.contains(event.target as Node)) {
-        setCityDropdownOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
-
   function handleSelectCity(newCityId: string) {
     if (cityId !== newCityId) {
       setCityId(newCityId);
+      setCategories([]);
+      setVehicleId("");
+      setCategoriesError("");
       setPickup(null);
       setStops([]);
       setDestination(null);
@@ -251,12 +267,6 @@ function BookingPage() {
       invalidateQuote();
     }
   }
-
-  const filteredCities = useMemo(() => {
-    if (!citySearchQuery.trim()) return cities;
-    const q = citySearchQuery.toLowerCase();
-    return cities.filter((c) => c.name.toLowerCase().includes(q));
-  }, [cities, citySearchQuery]);
 
   const selectedCity = cities.find((c) => c.id === cityId);
 
@@ -274,10 +284,6 @@ function BookingPage() {
     );
   }, [routeEstimate, pickupAt]);
 
-  const availableCategories = useMemo(() => {
-    return categories.filter((category) => category.passenger_capacity >= passengers);
-  }, [categories, passengers]);
-
   const selectedCategory = categories.find((category) => category.id === vehicleId) ?? null;
   const customerErrors = validateCustomerDetails({ name, email, phone });
   const customerDetailsValid = Object.keys(customerErrors).length === 0;
@@ -287,11 +293,17 @@ function BookingPage() {
     if (selectedCategory && selectedCategory.passenger_capacity < passengers) {
       setVehicleId("");
       invalidateQuote();
-      setMessage(
-        `The previously selected category (${selectedCategory.name}) accommodates up to ${selectedCategory.passenger_capacity} passengers. Please select an available vehicle category for ${passengers} passengers.`,
-      );
+      setMessage("The selected vehicle no longer fits your passenger count. Please choose another category.");
     }
   }, [passengers, selectedCategory]);
+
+  useEffect(() => {
+    if (vehicleId && !categoriesLoading && !categoriesError && !selectedCategory) {
+      setVehicleId("");
+      invalidateQuote();
+      setMessage("That category is not available for the selected city and pickup time. Please choose another category.");
+    }
+  }, [categories, categoriesLoading, categoriesError, selectedCategory, vehicleId]);
 
   const quoteExpired = Boolean(quote && secondsLeft <= 0);
   const pickupLabel = pickup?.label ?? "Pickup location";
@@ -329,7 +341,7 @@ function BookingPage() {
   }, [quote]);
 
   useEffect(() => {
-    if (!pickup?.cityId || !pickupAt) {
+    if (!cityId) {
       setCategories([]);
       setVehicleId("");
       return;
@@ -337,15 +349,16 @@ function BookingPage() {
     const controller = new AbortController();
     setCategoriesLoading(true);
     setCategoriesError("");
-    const params = new URLSearchParams({ city_id: pickup.cityId, pickup_at: pickupAt });
-    void fetch(`/api/v1/catalog/vehicle-categories?${params}`, { signal: controller.signal })
+    const params = new URLSearchParams({ city_id: cityId });
+    void fetchBookingCatalog(`/api/v1/catalog/vehicle-categories?${params}`, {
+      signal: controller.signal,
+    })
       .then(async (response) => {
         const result = (await response.json()) as {
           data?: { vehicle_categories?: Category }[];
           error?: { message?: string };
         };
-        if (!response.ok || !Array.isArray(result.data))
-          throw new Error(result.error?.message ?? "Vehicle categories could not be loaded.");
+        if (!response.ok || !Array.isArray(result.data)) throw new Error("Vehicle categories could not be loaded.");
         setCategories(
           result.data
             .map((entry) => entry.vehicle_categories)
@@ -354,15 +367,13 @@ function BookingPage() {
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
-          setCategoriesError(
-            cause instanceof Error ? cause.message : "Vehicle categories could not be loaded.",
-          );
+          setCategoriesError("Vehicle categories could not be loaded.");
       })
       .finally(() => {
         if (!controller.signal.aborted) setCategoriesLoading(false);
       });
     return () => controller.abort();
-  }, [pickup?.cityId, pickupAt, categoryRetry]);
+  }, [cityId, categoryRetry]);
 
   function invalidateQuote() {
     setQuote(null);
@@ -421,7 +432,31 @@ function BookingPage() {
   }
 
   async function requestQuote() {
+    if (isLocalCatalogMockEnabled()) {
+      setPricingUnavailable(true);
+      setMessage(
+        "Local mock catalog is active. Fare requests, bookings and payments are disabled; no request was sent.",
+      );
+      return;
+    }
     if (!pickup?.cityId || !destination?.cityId || !pickupAt || !vehicleId) return;
+    const rentalInputValidation = validateRentalInputs(
+      tripType,
+      rentalDistanceKm,
+      rentalDurationHours,
+    );
+    if (!rentalInputValidation.valid) {
+      setPricingUnavailable(true);
+      setMessage(rentalInputValidation.message ?? "Complete the rental details to request a fare.");
+      return;
+    }
+    if (!cityHasApprovedOnlineRateCard(selectedCity)) {
+      setPricingUnavailable(true);
+      setMessage(
+        "Online rates are not configured for this city yet. Continue to request a custom quote from our team.",
+      );
+      return;
+    }
     if (!canUseOnlineCheckout(selectedCategory)) {
       setMessage(
         "This category is not classified for fixed-price online booking. No quote or payment can be created; contact DC Cabs directly.",
@@ -455,6 +490,12 @@ function BookingPage() {
             vehicleCategoryId: vehicleId,
             passengerCount: passengers,
             tripDays,
+            ...(tripType === "local" && rentalDistanceKm.trim()
+              ? { rentalDistanceKm: Number(rentalDistanceKm) }
+              : {}),
+            ...(tripType !== "outstation" && rentalDurationHours.trim()
+              ? { rentalDurationHours: Number(rentalDurationHours) }
+              : {}),
           }),
         ),
       });
@@ -480,8 +521,7 @@ function BookingPage() {
           setMessage(
             requiresUntrustedRouteMetrics
               ? "Online pricing for this rate requires route distance or duration that cannot currently be validated securely. No fare was created; contact our team for a quote."
-              : (apiError?.message ??
-                  "A fare could not be created. Please review your journey and try again."),
+              : "A fare could not be created. Please review your journey and try again.",
           );
         }
         return;
@@ -497,7 +537,15 @@ function BookingPage() {
   }
 
   async function createBooking() {
-    if (!canUseOnlineCheckout(selectedCategory) || !quote || quoteExpired || busy) return;
+    if (isLocalCatalogMockEnabled()) return;
+    if (
+      !cityHasApprovedOnlineRateCard(selectedCity) ||
+      !canUseOnlineCheckout(selectedCategory) ||
+      !quote ||
+      quoteExpired ||
+      busy
+    )
+      return;
     if (!customerDetailsValid) {
       setShowCustomerErrors(true);
       setStep(4);
@@ -528,11 +576,7 @@ function BookingPage() {
       setBooking({ ...result.booking, customer: { fullName: name, email, phone } });
       setStep(6);
     } catch (cause) {
-      setMessage(
-        cause instanceof Error
-          ? cause.message
-          : "Your booking could not be created. Try again safely.",
-      );
+      setMessage("Your booking could not be created. Try again safely.");
     } finally {
       setBusy(false);
     }
@@ -546,24 +590,43 @@ function BookingPage() {
       destination,
       pickupAt,
       categoriesError,
-    }) && stopsValid;
-  const canContinueVehicle = Boolean(
-    selectedCategory && passengers <= selectedCategory.passenger_capacity,
+    }) &&
+    stopsValid &&
+    !categoriesLoading &&
+    (categories.length === 0 || Boolean(selectedCategory));
+  const rideSelectionReady = canContinueRideSelection({
+    cityId,
+    citiesLoading,
+    citiesError,
+    categories,
+    categoriesLoading,
+    categoriesError,
+    selectedCategory,
+    passengers,
+  });
+  const rentalInputValidation = validateRentalInputs(
+    tripType,
+    rentalDistanceKm,
+    rentalDurationHours,
   );
+  const canRequestOnlineFare = Boolean(
+    cityHasApprovedOnlineRateCard(selectedCity) &&
+    canUseOnlineCheckout(selectedCategory) &&
+    rentalInputValidation.valid,
+  );
+  const bookingStepForProgress = [0, 1, 3, 4, 5, 6] as const;
+  const progressStep = step === 0 || step === 1 ? step : step - 1;
   const canNavigateToStep = (targetIndex: number) => {
-    const targetStep = targetIndex + 1;
-    if (targetStep === step) return true;
+    const currentProgressStep = progressStep;
+    if (targetIndex === currentProgressStep) return true;
     if (booking) return false;
-    if (targetStep < step) return true;
-    if (targetStep > step + 1) return false;
-    if (targetStep === 2) return journeyReady;
-    if (targetStep === 3) return canContinueVehicle;
-    if (targetStep === 4)
-      return Boolean(canUseOnlineCheckout(selectedCategory) && quote && !quoteExpired);
-    if (targetStep === 5)
-      return Boolean(
-        canUseOnlineCheckout(selectedCategory) && quote && !quoteExpired && customerDetailsValid,
-      );
+    if (targetIndex < currentProgressStep) return true;
+    if (targetIndex > currentProgressStep + 1) return false;
+    if (targetIndex === 1) return rideSelectionReady;
+    if (targetIndex === 2) return journeyReady;
+    if (targetIndex === 3) return Boolean(canRequestOnlineFare && quote && !quoteExpired);
+    if (targetIndex === 4)
+      return Boolean(canRequestOnlineFare && quote && !quoteExpired && customerDetailsValid);
     return false;
   };
 
@@ -571,28 +634,27 @@ function BookingPage() {
     <section className="container-x min-h-[75vh] py-24 md:py-32">
       <div className="mx-auto max-w-6xl">
         <p className="eyebrow flex items-center gap-3 text-primary">
-          <span className="h-px w-8 bg-primary" /> DC Cabs · Online booking
+          <span className="h-px w-8 bg-primary" /> DC Cabs · {t("Online booking")}
         </p>
         <div className="mt-6 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
           <div>
             <h1 className="font-display text-[clamp(3rem,7vw,6rem)] font-extrabold uppercase">
-              Plan your journey
+              {t("Plan your journey")}
             </h1>
             <p className="mt-5 max-w-2xl leading-relaxed text-muted-foreground">
-              Choose your journey, vehicle and travel details. We’ll return a fare from the DC Cabs
-              booking service.
+              {t("Choose your journey, vehicle and travel details. We’ll return a fare from the DC Cabs booking service.")}
             </p>
           </div>
-          <p className="eyebrow text-foreground/60">Premium mobility, thoughtfully arranged</p>
+          <p className="eyebrow text-foreground/60">{t("Premium mobility, thoughtfully arranged")}</p>
         </div>
 
         <div className="mt-12 border-y border-border py-6">
           <BookingProgress
-            step={step - 1}
+            step={progressStep}
             canNavigateToStep={canNavigateToStep}
             onStep={(nextStep) => {
-              const targetStep = nextStep + 1;
-              if (canNavigateToStep(nextStep)) setStep(targetStep);
+              const targetStep = bookingStepForProgress[nextStep];
+              if (targetStep !== undefined && canNavigateToStep(nextStep)) setStep(targetStep);
             }}
           />
         </div>
@@ -603,9 +665,9 @@ function BookingPage() {
             className={`mt-6 border p-4 text-sm ${pricingUnavailable ? "border-primary/50 bg-charcoal" : "border-border bg-charcoal"}`}
           >
             {pricingUnavailable ? (
-              <p className="eyebrow text-primary">Online fare unavailable</p>
+              <p className="eyebrow text-primary">{t("Online fare unavailable")}</p>
             ) : null}
-            <p className="mt-1">{message}</p>
+            <p className="mt-1">{t(message)}</p>
             {pricingUnavailable ? (
               <Link
                 to="/contact"
@@ -619,380 +681,496 @@ function BookingPage() {
                 }}
                 className="mt-4 inline-block text-xs font-bold uppercase tracking-[0.18em] text-primary underline underline-offset-4"
               >
-                Request a quote from our team
+                {t("Request a quote from our team")}
               </Link>
             ) : null}
           </div>
         ) : null}
 
-        {step === 1 ? (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
-            <div className="space-y-8">
+        {step === 0 ? (
+          <div className="mt-8 space-y-7">
+            <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
               <div>
-                <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="eyebrow">Choose supported city</p>
-                  <p className="text-xs text-muted-foreground">
-                    {selectedCity
-                      ? `Active catalog: ${selectedCity.name}`
-                      : "Choose a city currently available for online booking"}
-                  </p>
+                <p className="eyebrow text-primary">{t("Step 01 · Ride selection")}</p>
+                <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Choose your ride")}</h2>
+                <p className="mt-2 max-w-xl text-sm text-muted-foreground">
+                  {t("Set your city and group size, then choose the vehicle that suits your journey.")}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid gap-5 border border-border bg-charcoal p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,0.48fr)] sm:items-start sm:p-5">
+              <div className="min-w-0">
+                <CityCatalogSelect
+                  cities={cities}
+                  selectedCityId={cityId}
+                  loading={citiesLoading}
+                  error={citiesError}
+                  onRetry={() => setCityCatalogRetry((count) => count + 1)}
+                  onSelect={handleSelectCity}
+                />
+              </div>
+
+              <div className="min-w-0">
+                <div className="mb-2 flex items-center justify-between gap-3">
+                  <p className="eyebrow text-foreground/70">{t("Passengers")}</p>
+                  <span className="text-xs text-muted-foreground">{t("Including children")}</span>
                 </div>
+                <div className="flex h-14 items-center justify-between border border-border bg-background px-2">
+                  <button
+                    type="button"
+                    aria-label={t("Remove one passenger")}
+                    disabled={passengers <= 1}
+                    onClick={() => {
+                      setPassengers((count) => Math.max(1, count - 1));
+                      invalidateQuote();
+                    }}
+                    className="grid size-10 place-items-center text-xl transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    −
+                  </button>
+                  <span aria-live="polite" className="text-sm font-semibold">
+                    {passengers} {passengers === 1 ? t("passenger") : t("passengers")}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={t("Add one passenger")}
+                    disabled={passengers >= 50}
+                    onClick={() => {
+                      setPassengers((count) => Math.min(50, count + 1));
+                      invalidateQuote();
+                    }}
+                    className="grid size-10 place-items-center text-xl transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
 
-                <div ref={cityDropdownRef} className="relative max-w-lg">
-                  <div className="relative">
-                    <input
-                      type="text"
-                      value={citySearchQuery}
-                      disabled={citiesLoading || Boolean(citiesError)}
-                      placeholder={
-                        citiesLoading
-                          ? "Loading supported cities…"
-                          : selectedCity
-                            ? `Search supported cities · Currently: ${selectedCity.name}`
-                            : "Search supported cities"
-                      }
-                      onFocus={() => setCityDropdownOpen(true)}
-                      onClick={() => setCityDropdownOpen(true)}
-                      onChange={(e) => {
-                        setCitySearchQuery(e.target.value);
-                        setCityDropdownOpen(true);
-                      }}
-                      className="w-full border border-border bg-background px-4 py-3 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
-                    />
-                    {citySearchQuery ? (
-                      <button
-                        type="button"
-                        onClick={() => setCitySearchQuery("")}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        ✕
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {cityDropdownOpen ? (
-                    <div className="absolute z-40 mt-1 max-h-64 w-full overflow-y-auto border border-border bg-charcoal shadow-2xl">
-                      <div className="flex items-center justify-between border-b border-border px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                        <span>Supported cities ({filteredCities.length})</span>
-                        <button
-                          type="button"
-                          onClick={() => setCityDropdownOpen(false)}
-                          className="hover:text-foreground"
-                        >
-                          Close ✕
-                        </button>
-                      </div>
-                      {filteredCities.map((c) => {
-                        const isSelected = cityId === c.id;
-                        return (
-                          <button
-                            type="button"
-                            key={c.id}
-                            onClick={() => {
-                              handleSelectCity(c.id);
-                              setCitySearchQuery("");
-                              setCityDropdownOpen(false);
-                            }}
-                            className={`flex w-full items-center justify-between border-b border-border/50 px-4 py-2.5 text-left text-xs transition hover:bg-surface ${
-                              isSelected
-                                ? "bg-surface font-semibold text-primary"
-                                : "text-foreground"
-                            }`}
-                          >
-                            <span>{c.name}</span>
-                            {isSelected ? (
-                              <span className="text-[10px] text-primary">✓ Selected</span>
-                            ) : null}
-                          </button>
-                        );
-                      })}
-                      {filteredCities.length === 0 ? (
-                        <p className="px-4 py-3 text-xs text-muted-foreground">
-                          {citySearchQuery
-                            ? `No supported city found matching “${citySearchQuery}”.`
-                            : "No supported cities are available."}
-                        </p>
-                      ) : null}
-                    </div>
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
+                <div>
+                  <p className="eyebrow text-primary">{t("Available vehicles")}</p>
+                  <h3 className="font-display mt-2 text-2xl font-bold uppercase">
+                    {t("Choose a category")}
+                  </h3>
+                </div>
+                <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                  {categoriesLoading ? (
+                    <span role="status">{t("Loading vehicles…")}</span>
+                  ) : categoriesError ? null : categories.length > 0 ? (
+                    <span>{categories.length} {t("categories")}</span>
+                  ) : null}
+                  {selectedCategory ? (
+                    <span className="border border-primary/50 px-3 py-2 text-primary">
+                      {t("Selected ·")} {t(selectedCategory.name)}
+                    </span>
                   ) : null}
                 </div>
-                {citiesLoading ? (
-                  <p role="status" className="mt-2 text-xs text-muted-foreground">
-                    Loading supported cities from the DC Cabs catalog…
+              </div>
+              {categoriesLoading ? (
+                <p role="status" className="border border-border p-6 text-sm text-muted-foreground">
+                  {t("Loading vehicle categories from the DC Cabs catalog…")}
+                </p>
+              ) : null}
+              {!categoriesLoading && categoriesError ? (
+                <div role="alert" className="border border-border p-5 text-sm">
+                  <p>{t(categoriesError)}</p>
+                  <button
+                    type="button"
+                    onClick={() => setCategoryRetry((attempt) => attempt + 1)}
+                    className="mt-3 underline"
+                  >
+                    {t("Retry vehicle catalog")}
+                  </button>
+                </div>
+              ) : null}
+              {!categoriesLoading && !categoriesError && cityId && categories.length === 0 ? (
+                <div role="status" className="border border-border p-6 text-sm">
+                  <p className="font-semibold">
+                    {t("No vehicle categories are configured for this city yet.")}
                   </p>
-                ) : null}
-                {citiesError ? (
-                  <div role="alert" className="mt-3 text-xs text-muted-foreground">
-                    <p>{citiesError}</p>
-                    <button
-                      type="button"
-                      className="mt-1 underline"
-                      onClick={() => setCityCatalogRetry((count) => count + 1)}
-                    >
-                      Retry city catalog
-                    </button>
-                  </div>
-                ) : null}
+                  <p className="mt-2 text-muted-foreground">
+                    {t("We can’t show a category as available without an active city catalog entry. You can continue with journey details to request a custom arrangement.")}
+                  </p>
+                </div>
+              ) : null}
+              {!cityId && !citiesLoading && !citiesError ? (
+                <p className="border border-border p-6 text-sm text-muted-foreground">
+                  {t("Select a supported city to load its active vehicle catalog.")}
+                </p>
+              ) : null}
+              {categories.length > 0 ? (
+                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {categories.map((category) => (
+                    <VehicleCategoryCard
+                      key={category.id}
+                      category={category}
+                      selected={vehicleId === category.id}
+                      disabled={category.passenger_capacity < passengers}
+                      fareAvailability={t(categoryFareAvailability(selectedCity, category))}
+                      onSelect={() => {
+                        if (category.passenger_capacity < passengers) return;
+                        setVehicleId(category.id);
+                        invalidateQuote();
+                      }}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
+                {t("Fare availability is confirmed after you add your journey details.")}
+              </p>
+              <button
+                type="button"
+                disabled={!rideSelectionReady}
+                onClick={() => {
+                  setMessage("");
+                  setStep(1);
+                }}
+                className="w-full bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground transition hover:bg-primary-tint disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
+              >
+                {t("Continue to journey")}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {step === 1 ? (
+          <div>
+            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
+              <div>
+                <p className="eyebrow text-primary">{t("Step 02 · Journey details")}</p>
+                <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Add your journey")}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {cityDisplayName(selectedCity ?? { name: "Selected city" })} · {passengers}{" "}
+                  {t(passengers === 1 ? "passenger" : "passengers")} · {selectedCategory?.name ?? t("No category selected")}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setStep(0)}
+                className="text-left text-xs uppercase tracking-widest text-primary"
+              >
+                {t("Edit ride selection")}
+              </button>
+            </div>
+            <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
+              <div className="space-y-8">
                 {locationsLoading ? (
-                  <p role="status" className="mt-2 text-xs text-muted-foreground">
-                    Loading bookable locations for {selectedCity?.name}…
+                  <p role="status" className="text-xs text-muted-foreground">
+                    {t("Loading pickup locations for")} {selectedCity?.name}…
                   </p>
                 ) : null}
                 {locationsError ? (
-                  <div role="alert" className="mt-3 text-xs text-muted-foreground">
-                    <p>{locationsError}</p>
+                  <div role="alert" className="text-sm text-muted-foreground">
+                    <p>{t(locationsError)}</p>
                     <button
                       type="button"
-                      className="mt-1 underline"
+                      className="mt-2 underline"
                       onClick={() => setLocationsRetry((count) => count + 1)}
                     >
-                      Retry location catalog
+                      {t("Retry location catalog")}
                     </button>
                   </div>
                 ) : null}
-              </div>
-
-              <div>
-                <p className="eyebrow mb-3">Trip type</p>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  {(["local", "outstation", "airport_transfer"] as TripType[]).map((type) => (
-                    <button
-                      type="button"
-                      key={type}
-                      aria-pressed={tripType === type}
-                      onClick={() => setTrip(type)}
-                      className={`border px-4 py-4 text-left text-xs font-semibold uppercase tracking-[0.13em] transition ${tripType === type ? "border-primary bg-surface text-foreground" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
-                    >
-                      {type === "airport_transfer" ? "Airport transfer" : type}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <LocationSearch
-                  label="From (Pickup)"
-                  value={pickup}
-                  cityLocations={cityLocations}
-                  {...(selectedCity ? { cityName: selectedCity.name } : {})}
-                  cityId={cityId}
-                  disabled={!cityId || citiesLoading || Boolean(citiesError)}
-                  {...(!cityId
-                    ? {
-                        disabledMessage:
-                          "Choose a supported service city before entering your pickup address.",
-                      }
-                    : {})}
-                  onChange={(value) => {
-                    setPickup(value);
-                    setRouteEstimate(null);
-                    invalidateQuote();
-                  }}
-                />
-
-                {tripType === "local" && stops.length > 0 ? (
-                  <div className="space-y-3 rounded-sm border border-border/80 bg-background/60 p-4">
-                    <div className="flex items-center justify-between">
-                      <p className="eyebrow text-primary">Intermediate stops ({stops.length}/5)</p>
-                      <span className="text-[11px] text-muted-foreground">
-                        Route navigates through each stop in sequence
-                      </span>
-                    </div>
-                    {stops.map((stop, index) => (
-                      <div
-                        key={index}
-                        className="space-y-2 border-b border-border/50 pb-3 last:border-b-0 last:pb-0"
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-primary">
-                            Stop {index + 1}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {index > 0 ? (
-                              <button
-                                type="button"
-                                onClick={() => moveStop(index, "up")}
-                                className="px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-                                title="Move up"
-                              >
-                                ↑ Up
-                              </button>
-                            ) : null}
-                            {index < stops.length - 1 ? (
-                              <button
-                                type="button"
-                                onClick={() => moveStop(index, "down")}
-                                className="px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
-                                title="Move down"
-                              >
-                                ↓ Down
-                              </button>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => removeStop(index)}
-                              className="px-1.5 py-0.5 text-xs font-semibold text-destructive hover:underline"
-                            >
-                              Remove ✕
-                            </button>
-                          </div>
-                        </div>
-                        <LocationSearch
-                          label={`Stop ${index + 1} in ${selectedCity?.name ?? "selected city"}`}
-                          value={stop.label ? stop : null}
-                          cityLocations={cityLocations}
-                          {...(selectedCity ? { cityName: selectedCity.name } : {})}
-                          cityId={cityId}
-                          disabled={!cityId || citiesLoading || Boolean(citiesError)}
-                          {...(!cityId
-                            ? { disabledMessage: "Choose a supported city first." }
-                            : {})}
-                          onChange={(value) => {
-                            updateStop(index, value);
-                          }}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ) : null}
-
-                {tripType === "local" && stops.length < 5 ? (
-                  <div>
-                    <button
-                      type="button"
-                      onClick={addStop}
-                      className="inline-flex items-center gap-2 border border-dashed border-border px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition hover:border-primary hover:text-foreground"
-                    >
-                      <span>+</span> Add intermediate stop ({stops.length}/5)
-                    </button>
-                  </div>
-                ) : null}
-
-                <LocationSearch
-                  label="To (Dropoff)"
-                  value={destination}
-                  cityLocations={cityLocations}
-                  {...(selectedCity ? { cityName: selectedCity.name } : {})}
-                  cityId={cityId}
-                  placeholder="Search any dropoff address, airport, hotel, city or landmark in India…"
-                  disabled={!cityId || citiesLoading || Boolean(citiesError)}
-                  {...(!cityId
-                    ? { disabledMessage: "Choose a supported city before selecting a destination." }
-                    : citiesError
-                      ? { disabledMessage: "The city catalog is temporarily unavailable." }
-                      : {})}
-                  onChange={(value) => {
-                    setDestination(value);
-                    setRouteEstimate(null);
-                    invalidateQuote();
-                  }}
-                />
-              </div>
-
-              {tripType === "local" ? (
                 <div>
-                  <p className="eyebrow mb-3">Package</p>
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    {packages.local.map((option) => (
+                  <p className="eyebrow mb-3">{t("Trip type")}</p>
+                  <div className="grid gap-3 sm:grid-cols-3">
+                    {(["local", "outstation", "airport_transfer"] as TripType[]).map((type) => (
                       <button
                         type="button"
-                        key={option.value}
-                        aria-pressed={packageTier === option.value}
-                        onClick={() => {
-                          setPackageTier(option.value);
-                          invalidateQuote();
-                        }}
-                        className={`border px-4 py-4 text-xs font-semibold uppercase tracking-wider transition ${packageTier === option.value ? "border-primary bg-surface" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
+                        key={type}
+                        aria-pressed={tripType === type}
+                        onClick={() => setTrip(type)}
+                        className={`border px-4 py-4 text-left text-xs font-semibold uppercase tracking-[0.13em] transition ${tripType === type ? "border-primary bg-surface text-foreground" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
                       >
-                        {option.label}
+                        {type === "airport_transfer" ? t("Airport transfer") : t(type)}
                       </button>
                     ))}
                   </div>
                 </div>
-              ) : null}
 
-              <div className="grid gap-5 sm:grid-cols-2">
-                <label className="block text-sm">
-                  <span className="eyebrow">
-                    Pickup date
-                    {selectedCity
-                      ? ` · ${selectedCity.name} local time (${selectedCity.timezone})`
-                      : ""}
-                  </span>
-                  <input
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 text-base [color-scheme:dark] focus:border-primary focus:outline-none"
-                    type="date"
-                    min={todayDate(selectedCity?.timezone)}
-                    required
-                    value={pickupDate}
-                    onChange={(event) => {
-                      setPickupDate(event.target.value);
+                <div className="space-y-4">
+                  <LocationSearch
+                    label={t("From (Pickup)")}
+                    value={pickup}
+                    cityLocations={cityLocations}
+                    {...(selectedCity ? { cityName: selectedCity.name } : {})}
+                    cityId={cityId}
+                    disabled={!cityId || citiesLoading || Boolean(citiesError)}
+                    {...(!cityId
+                      ? {
+                          disabledMessage:
+                          t("Choose a supported service city before entering your pickup address."),
+                        }
+                      : {})}
+                    onChange={(value) => {
+                      setPickup(value);
+                      setRouteEstimate(null);
                       invalidateQuote();
                     }}
                   />
-                </label>
-                <label className="block text-sm">
-                  <span className="eyebrow">
-                    Pickup time
-                    {selectedCity
-                      ? ` · ${selectedCity.name} local time (${selectedCity.timezone})`
-                      : ""}
-                  </span>
-                  <input
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 text-base [color-scheme:dark] focus:border-primary focus:outline-none"
-                    type="time"
-                    required
-                    value={pickupTime}
-                    onChange={(event) => {
-                      setPickupTime(event.target.value);
+
+                  {tripType === "local" && stops.length > 0 ? (
+                    <div className="space-y-3 rounded-sm border border-border/80 bg-background/60 p-4">
+                      <div className="flex items-center justify-between">
+                        <p className="eyebrow text-primary">
+                          {t("Intermediate stops")} ({stops.length}/5)
+                        </p>
+                        <span className="text-[11px] text-muted-foreground">
+                          {t("Route navigates through each stop in sequence")}
+                        </span>
+                      </div>
+                      {stops.map((stop, index) => (
+                        <div
+                          key={index}
+                          className="space-y-2 border-b border-border/50 pb-3 last:border-b-0 last:pb-0"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-xs font-semibold text-primary">
+                              {t("Stop")} {index + 1}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              {index > 0 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => moveStop(index, "up")}
+                                  className="px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                                  title={t("Move up")}
+                                >
+                                  ↑ {t("Up")}
+                                </button>
+                              ) : null}
+                              {index < stops.length - 1 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => moveStop(index, "down")}
+                                  className="px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground"
+                                  title={t("Move down")}
+                                >
+                                  ↓ {t("Down")}
+                                </button>
+                              ) : null}
+                              <button
+                                type="button"
+                                onClick={() => removeStop(index)}
+                                className="px-1.5 py-0.5 text-xs font-semibold text-destructive hover:underline"
+                              >
+                                {t("Remove")} ✕
+                              </button>
+                            </div>
+                          </div>
+                          <LocationSearch
+                            label={`${t("Stop")} ${index + 1} ${t("in")} ${selectedCity?.name ?? t("selected city")}`}
+                            value={stop.label ? stop : null}
+                            cityLocations={cityLocations}
+                            {...(selectedCity ? { cityName: selectedCity.name } : {})}
+                            cityId={cityId}
+                            disabled={!cityId || citiesLoading || Boolean(citiesError)}
+                            {...(!cityId
+                              ? { disabledMessage: t("Choose a supported city first.") }
+                              : {})}
+                            onChange={(value) => {
+                              updateStop(index, value);
+                            }}
+                          />
+                        </div>
+                      ))}
+                    </div>
+                  ) : null}
+
+                  {tripType === "local" && stops.length < 5 ? (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={addStop}
+                        className="inline-flex items-center gap-2 border border-dashed border-border px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition hover:border-primary hover:text-foreground"
+                      >
+                        <span>+</span> {t("Add intermediate stop")} ({stops.length}/5)
+                      </button>
+                    </div>
+                  ) : null}
+
+                  <LocationSearch
+                    label={t("To (Dropoff)")}
+                    value={destination}
+                    cityLocations={cityLocations}
+                    {...(selectedCity ? { cityName: selectedCity.name } : {})}
+                    cityId={cityId}
+                    placeholder={t("Search any dropoff address, airport, hotel, city or landmark in India…")}
+                    disabled={!cityId || citiesLoading || Boolean(citiesError)}
+                    {...(!cityId
+                      ? {
+                          disabledMessage:
+                            t("Choose a supported city before selecting a destination."),
+                        }
+                      : citiesError
+                        ? { disabledMessage: t("The city catalog is temporarily unavailable.") }
+                        : {})}
+                    onChange={(value) => {
+                      setDestination(value);
+                      setRouteEstimate(null);
                       invalidateQuote();
                     }}
                   />
-                </label>
-              </div>
-              {pickupDate && pickupTime && selectedCity && !pickupAt ? (
-                <p role="alert" className="text-xs text-destructive">
-                  The pickup date and time could not be interpreted in {selectedCity.name} local
-                  time. Please choose another time or contact DC Cabs.
-                </p>
-              ) : null}
-
-              <div className="grid gap-5 sm:grid-cols-2">
-                <div>
-                  <p className="eyebrow">Passengers</p>
-                  <div className="mt-2 flex w-full items-center justify-between border border-border bg-background px-3 py-2">
-                    <button
-                      type="button"
-                      aria-label="Remove one passenger"
-                      disabled={passengers <= 1}
-                      onClick={() => {
-                        setPassengers((count) => Math.max(1, count - 1));
-                        invalidateQuote();
-                      }}
-                      className="size-11 text-xl text-foreground disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span aria-live="polite" className="text-sm">
-                      {passengers}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label="Add one passenger"
-                      disabled={passengers >= 50}
-                      onClick={() => {
-                        setPassengers((count) => Math.min(50, count + 1));
-                        invalidateQuote();
-                      }}
-                      className="size-11 text-xl text-foreground disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
                 </div>
-                {tripType === "outstation" ? (
+
+                {tripType === "local" ? (
+                  <div className="space-y-5">
+                    <div>
+                      <p className="eyebrow mb-3">{t("Local rental package")}</p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {packages.local.map((option) => (
+                          <button
+                            type="button"
+                            key={option.value}
+                            aria-pressed={packageTier === option.value}
+                            onClick={() => {
+                              setPackageTier(option.value);
+                              invalidateQuote();
+                            }}
+                            className={`border px-4 py-4 text-xs font-semibold uppercase tracking-wider transition ${packageTier === option.value ? "border-primary bg-surface" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
+                          >
+                            {t(option.label)}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                        {t("If either 4 hours or 40 km is exceeded, the 8-hour / 80-km package applies. Extra charges apply only beyond 8 hours or 80 km.")}
+                      </p>
+                    </div>
+                    <div className="grid gap-5 sm:grid-cols-2">
+                      <label className="block text-sm">
+                        <span className="eyebrow">{t("Total planned rental distance (km)")}</span>
+                        <input
+                          className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                          type="number"
+                          min="0.01"
+                          max="9999999.99"
+                          step="0.1"
+                          inputMode="decimal"
+                          value={rentalDistanceKm}
+                          onChange={(event) => {
+                            setRentalDistanceKm(event.target.value);
+                            invalidateQuote();
+                          }}
+                          aria-describedby="local-rental-distance-help"
+                        />
+                        <span
+                          id="local-rental-distance-help"
+                          className="mt-2 block text-xs leading-relaxed text-muted-foreground"
+                        >
+                          {t("Enter all planned driving in this hire, including intermediate legs. Do not use the pickup-to-drop-off map estimate. If you do not know the full itinerary distance, request a custom quote.")}
+                        </span>
+                      </label>
+                      <label className="block text-sm">
+                        <span className="eyebrow">{t("Contracted rental duration (hours)")}</span>
+                        <input
+                          className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                          type="number"
+                          min="4"
+                          max="9999999.99"
+                          step="0.25"
+                          inputMode="decimal"
+                          value={rentalDurationHours}
+                          onChange={(event) => {
+                            setRentalDurationHours(event.target.value);
+                            invalidateQuote();
+                          }}
+                          aria-describedby="local-rental-duration-help"
+                        />
+                        <span
+                          id="local-rental-duration-help"
+                          className="mt-2 block text-xs leading-relaxed text-muted-foreground"
+                        >
+                          {t("Enter the booked hire duration from start to finish. The route ETA is an estimate and is never used as rental time.")}
+                        </span>
+                      </label>
+                    </div>
+                  </div>
+                ) : tripType === "airport_transfer" ? (
+                  <label className="block max-w-sm text-sm">
+                    <span className="eyebrow">{t("Planned airport-transfer hire duration (hours)")}</span>
+                    <input
+                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                      type="number"
+                      min="0.01"
+                      max="9999999.99"
+                      step="0.25"
+                      inputMode="decimal"
+                      value={rentalDurationHours}
+                      onChange={(event) => {
+                        setRentalDurationHours(event.target.value);
+                        invalidateQuote();
+                      }}
+                      aria-describedby="airport-rental-duration-help"
+                    />
+                    <span
+                      id="airport-rental-duration-help"
+                      className="mt-2 block text-xs leading-relaxed text-muted-foreground"
+                    >
+                      {t("Required to calculate any approved extra-hour charge. The map ETA is informational and is not billed. Ask DC Cabs for a custom quote if this duration is not confirmed.")}
+                    </span>
+                  </label>
+                ) : null}
+
+                {tripType !== "outstation" && !rentalInputValidation.valid ? (
+                  <p
+                    role="status"
+                    className="border border-border p-3 text-xs text-muted-foreground"
+                  >
+                    {t(rentalInputValidation.message ?? "Complete the rental details.")} {t("No online fare will be created until the required rental inputs are complete.")}
+                  </p>
+                ) : null}
+
+                <div className="grid gap-5 sm:grid-cols-2">
                   <label className="block text-sm">
-                    <span className="eyebrow">Trip days</span>
+                    <span className="eyebrow">
+                      {t("Pickup date")}
+                      {selectedCity
+                        ? ` · ${selectedCity.name} ${t("local time")} (${selectedCity.timezone})`
+                        : ""}
+                    </span>
+                    <input
+                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base [color-scheme:dark] focus:border-primary focus:outline-none"
+                      type="date"
+                      min={todayDate(selectedCity?.timezone)}
+                      required
+                      value={pickupDate}
+                      onChange={(event) => {
+                        setPickupDate(event.target.value);
+                        invalidateQuote();
+                      }}
+                    />
+                  </label>
+                  <label className="block text-sm">
+                    <span className="eyebrow">
+                      {t("Pickup time")}
+                      {selectedCity
+                        ? ` · ${selectedCity.name} ${t("local time")} (${selectedCity.timezone})`
+                        : ""}
+                    </span>
+                    <input
+                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base [color-scheme:dark] focus:border-primary focus:outline-none"
+                      type="time"
+                      required
+                      value={pickupTime}
+                      onChange={(event) => {
+                        setPickupTime(event.target.value);
+                        invalidateQuote();
+                      }}
+                    />
+                  </label>
+                </div>
+
+                {tripType === "outstation" ? (
+                  <label className="block max-w-xs text-sm">
+                    <span className="eyebrow">{t("Trip days")}</span>
                     <input
                       className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                       type="number"
@@ -1007,180 +1185,89 @@ function BookingPage() {
                     />
                   </label>
                 ) : null}
-              </div>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                The map ETA is a road-route estimate, not live traffic data. The server recalculates
-                route distance and ETA for your fare; browser map values are never used for pricing.
-                Server ETA is used only for the rate card's extra-hour calculation, not as
-                contracted rental time.
-              </p>
-            </div>
+                {pickupDate && pickupTime && selectedCity && !pickupAt ? (
+                  <p role="alert" className="text-xs text-destructive">
+                    {t("The pickup date and time could not be interpreted in {city} local time. Please choose another time or contact DC Cabs.").replace("{city}", selectedCity.name)}
+                  </p>
+                ) : null}
 
-            <div className="space-y-4">
-              <BookingRouteMap
-                pickup={pickup}
-                {...(tripType === "local" && stops.length > 0 ? { stops } : {})}
-                destination={destination}
-                onRoute={setRouteEstimate}
-              />
-              {routeEstimate ? (
-                <div className="flex flex-col gap-2 border-b border-border py-4 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="eyebrow">Estimated arrival</p>
-                  </div>
-                  <div className="text-left sm:text-right">
-                    <p className="text-sm font-semibold">
-                      {routeEstimate.distanceKm.toFixed(1)} km{" "}
-                      <span className="px-2 font-normal text-muted-foreground">·</span>{" "}
-                      <span>
-                        ETA{" "}
-                        {(() => {
-                          const effectiveHours =
-                            trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours;
-                          const totalMins = Math.round(effectiveHours * 60);
-                          const estimatedArrival = pickupAt
-                            ? new Date(Date.parse(pickupAt) + effectiveHours * 60 * 60 * 1000)
-                            : null;
-                          const arrivalLabel =
-                            estimatedArrival && selectedCity?.timezone
-                              ? new Intl.DateTimeFormat("en-IN", {
-                                  timeZone: selectedCity.timezone,
-                                  hour: "numeric",
-                                  minute: "2-digit",
-                                }).format(estimatedArrival)
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {t("The map distance and ETA are estimates, not live traffic data, and are for display only. Local pricing uses the complete rental distance and contracted hire duration entered above. Airport and outstation distance is calculated separately by the server; route ETA is never used as billable rental time or extra hours.")}
+                </p>
+              </div>
+
+              <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+                <BookingRouteMap
+                  pickup={pickup}
+                  {...(tripType === "local" && stops.length > 0 ? { stops } : {})}
+                  destination={destination}
+                  onRoute={setRouteEstimate}
+                />
+                {routeEstimate ? (
+                  <div className="flex flex-col gap-2 border-b border-border py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="eyebrow">{t("Estimated arrival")}</p>
+                    </div>
+                    <div className="text-left sm:text-right">
+                      <p className="text-sm font-semibold">
+                        {routeEstimate.distanceKm.toFixed(1)} {t("km")}{" "}
+                        <span className="px-2 font-normal text-muted-foreground">·</span>{" "}
+                        <span>
+                          {t("ETA")} {" "}
+                          {(() => {
+                            const effectiveHours =
+                              trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours;
+                            const totalMins = Math.round(effectiveHours * 60);
+                            const estimatedArrival = pickupAt
+                              ? new Date(Date.parse(pickupAt) + effectiveHours * 60 * 60 * 1000)
                               : null;
-                          if (totalMins >= 60) {
-                            const hrs = Math.floor(totalMins / 60);
-                            const mins = totalMins % 60;
-                            const duration = mins > 0 ? `${hrs} hr ${mins} min` : `${hrs} hr`;
+                            const arrivalLabel =
+                              estimatedArrival && selectedCity?.timezone
+                                ? new Intl.DateTimeFormat(homeLanguages[language].htmlLang, {
+                                    timeZone: selectedCity.timezone,
+                                    hour: "numeric",
+                                    minute: "2-digit",
+                                  }).format(estimatedArrival)
+                                : null;
+                            if (totalMins >= 60) {
+                              const hrs = Math.floor(totalMins / 60);
+                              const mins = totalMins % 60;
+                            const duration = mins > 0 ? `${hrs} ${t("hr")} ${mins} ${t("min")}` : `${hrs} ${t("hr")}`;
+                              return arrivalLabel ? `${arrivalLabel} (${duration})` : duration;
+                            }
+                            const duration = `${totalMins} ${t("min")}`;
                             return arrivalLabel ? `${arrivalLabel} (${duration})` : duration;
-                          }
-                          const duration = `${totalMins} min`;
-                          return arrivalLabel ? `${arrivalLabel} (${duration})` : duration;
-                        })()}
-                      </span>
-                    </p>
+                          })()}
+                        </span>
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ) : null}
-              {categoriesError ? (
-                <p role="alert" className="text-sm text-muted-foreground">
-                  Vehicle availability could not be checked: {categoriesError}
-                </p>
-              ) : null}
-              {(pickup && !pickup.bookable) || (destination && !destination.bookable) ? (
-                <p role="status" className="border border-border p-4 text-sm text-muted-foreground">
-                  Custom addresses are checked against the selected service city and routed by the
-                  server when a fare is requested.
-                </p>
-              ) : null}
-              <button
-                type="button"
-                disabled={!journeyReady}
-                onClick={() => {
-                  setMessage("");
-                  setStep(2);
-                }}
-                className="w-full bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground transition hover:bg-primary-tint disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Continue to vehicle
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        {step === 2 ? (
-          <div className="mt-8">
-            <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
-              <div>
-                <p className="eyebrow text-primary">Step 02 · Vehicle</p>
-                <h2 className="font-display mt-3 text-3xl font-bold uppercase">
-                  Choose your category
-                </h2>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Available for {pickup?.label} at your selected pickup time.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="text-left text-xs uppercase tracking-widest text-primary"
-              >
-                Edit journey
-              </button>
-            </div>
-            {categoriesLoading ? (
-              <p role="status" className="py-12 text-sm text-muted-foreground">
-                Loading available categories…
-              </p>
-            ) : null}
-            {!categoriesLoading && categoriesError ? (
-              <div role="alert" className="mt-6 border border-border p-5 text-sm">
-                {categoriesError}
+                ) : null}
+                {categoriesError ? (
+                  <p role="alert" className="text-sm text-muted-foreground">
+                    {t("Vehicle availability could not be checked:")} {t(categoriesError)}
+                  </p>
+                ) : null}
+                {(pickup && !pickup.bookable) || (destination && !destination.bookable) ? (
+                  <p
+                    role="status"
+                    className="border border-border p-4 text-sm text-muted-foreground"
+                  >
+                    {t("Custom addresses are checked against the selected service city and routed by the server when a fare is requested.")}
+                  </p>
+                ) : null}
                 <button
                   type="button"
-                  onClick={() => setCategoryRetry((attempt) => attempt + 1)}
-                  className="ml-4 underline"
+                  disabled={!journeyReady}
+                  onClick={() => {
+                    setMessage("");
+                    setStep(3);
+                  }}
+                  className="w-full bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground transition hover:bg-primary-tint disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  Retry
+                  {t("Continue to fare")}
                 </button>
               </div>
-            ) : null}
-            {!categoriesLoading && !categoriesError && availableCategories.length === 0 ? (
-              <div className="mt-6 border border-border p-6">
-                <p className="eyebrow text-primary">No vehicles available</p>
-                <p className="mt-3 text-sm text-muted-foreground">
-                  {categories.length > 0
-                    ? `No vehicle categories in our catalog can accommodate ${passengers} passengers in ${selectedCity?.name ?? "the selected city"}. Please adjust the passenger count or contact DC Cabs for specialized transport.`
-                    : "There are no vehicle categories configured for this pickup at the selected time."}
-                </p>
-                <Link
-                  to="/contact"
-                  search={{
-                    type: "Other",
-                    route: enquiryRoute,
-                    date: pickupDate,
-                    travelers: String(passengers),
-                    message: `Please help arrange transportation for ${passengers} passengers in ${selectedCity?.name ?? "the selected city"}.`,
-                  }}
-                  className="mt-5 inline-block text-xs font-bold uppercase tracking-widest text-primary underline"
-                >
-                  Request assistance
-                </Link>
-              </div>
-            ) : null}
-            <div className="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-              {availableCategories.map((category) => (
-                <VehicleCategoryCard
-                  key={category.id}
-                  category={category}
-                  selected={vehicleId === category.id}
-                  onSelect={() => {
-                    setVehicleId(category.id);
-                    invalidateQuote();
-                  }}
-                />
-              ))}
-            </div>
-            <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-              <button
-                type="button"
-                onClick={() => setStep(1)}
-                className="border border-border px-6 py-4 text-xs font-bold uppercase tracking-[0.18em]"
-              >
-                Back to journey
-              </button>
-              <button
-                type="button"
-                disabled={!canContinueVehicle}
-                onClick={() => {
-                  setMessage("");
-                  setStep(3);
-                }}
-                className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
-              >
-                Continue to fare
-              </button>
             </div>
           </div>
         ) : null}
@@ -1189,101 +1276,173 @@ function BookingPage() {
           <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.8fr]">
             <div>
               <p className="eyebrow text-primary">
-                {selectedCategory?.pricing_type === "price_on_request"
-                  ? "Step 03 · Price on Request"
-                  : selectedCategory?.pricing_type === "unclassified"
-                    ? "Step 03 · Pricing Unavailable"
-                    : "Step 03 · Fare"}
+                {t(!canRequestOnlineFare &&
+                cityHasApprovedOnlineRateCard(selectedCity) &&
+                canUseOnlineCheckout(selectedCategory) &&
+                !rentalInputValidation.valid
+                  ? "Step 03 · Rental Details"
+                  : !canRequestOnlineFare && selectedCategory?.pricing_type === "price_on_request"
+                    ? "Step 03 · Price on Request"
+                    : !canRequestOnlineFare && selectedCategory?.pricing_type === "unclassified"
+                      ? "Step 03 · Pricing Unavailable"
+                      : !canRequestOnlineFare && !selectedCategory
+                        ? "Step 03 · Custom Request"
+                        : !canRequestOnlineFare
+                          ? "Step 03 · Custom Quotation"
+                          : "Step 03 · Fare")}
               </p>
               <h2 className="font-display mt-3 text-3xl font-bold uppercase">
-                {selectedCategory?.pricing_type === "price_on_request"
-                  ? "Price on Request"
-                  : selectedCategory?.pricing_type === "unclassified"
-                    ? "Pricing Not Classified"
-                    : "Request your fare"}
+                {t(!canRequestOnlineFare &&
+                cityHasApprovedOnlineRateCard(selectedCity) &&
+                canUseOnlineCheckout(selectedCategory) &&
+                !rentalInputValidation.valid
+                  ? "Complete rental details"
+                  : !canRequestOnlineFare && selectedCategory?.pricing_type === "price_on_request"
+                    ? "Price on Request"
+                    : !canRequestOnlineFare && selectedCategory?.pricing_type === "unclassified"
+                      ? "Pricing Not Classified"
+                      : !canRequestOnlineFare
+                        ? "Request a custom quote"
+                          : "Request your fare")}
               </h2>
               <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
-                {selectedCategory?.pricing_type === "price_on_request"
-                  ? `The catalog identifies ${selectedCategory.name} as price-on-request. Online enquiry submission is not available yet; no request has been sent.`
-                  : selectedCategory?.pricing_type === "unclassified"
-                    ? `The catalog has not classified ${selectedCategory.name} for online pricing. No quote or checkout is available for this category.`
-                    : "Your route, vehicle and travel requirements will be priced using the current DC Cabs server-side rate configuration. No fare is estimated in this browser."}
+                {isLocalCatalogMockEnabled()
+                  ? t("Local preview: no fare, enquiry, booking or payment request was sent.")
+                  : !canRequestOnlineFare &&
+                      cityHasApprovedOnlineRateCard(selectedCity) &&
+                      canUseOnlineCheckout(selectedCategory) &&
+                      !rentalInputValidation.valid
+                    ? t("Rental details are incomplete. No estimated or partial fare will be shown; request a custom quote if you cannot provide the complete billable rental inputs.")
+                    : !canRequestOnlineFare && selectedCategory?.pricing_type === "price_on_request"
+                      ? t("The catalog identifies this vehicle as price-on-request. Online enquiry submission is not available yet; no request has been sent.")
+                      : !canRequestOnlineFare && selectedCategory?.pricing_type === "unclassified"
+                        ? t("The catalog has not classified this vehicle for online pricing. No quote or checkout is available until its pricing type is confirmed.")
+                        : !canRequestOnlineFare && !selectedCategory
+                          ? t("No vehicle category is configured for this city. Share your trip details with DC Cabs to request a custom arrangement; vehicle availability is not confirmed.")
+                          : !canRequestOnlineFare
+                            ? t("Online rates are not configured for this city. We will prepare a custom quotation for your selected journey; no fixed fare or checkout will be shown.")
+                            : t("Your route, vehicle and travel requirements will be priced using the current DC Cabs server-side rate configuration. No fare is estimated in this browser.")}
               </p>
               <div className="mt-8 border-y border-border">
-                <JourneyRow label="Journey" value={enquiryRoute} onEdit={() => setStep(1)} />
+                <JourneyRow label={t("Journey")} value={enquiryRoute} onEdit={() => setStep(1)} />
                 <JourneyRow
-                  label="Vehicle"
+                  label={t("Vehicle")}
                   value={
                     selectedCategory
-                      ? `${selectedCategory.name}${selectedCategory.models && selectedCategory.models.length > 0 ? ` (${selectedCategory.models.join(" / ")})` : ""}`
-                      : "Vehicle category"
+                      ? `${t(selectedCategory.name)}${selectedCategory.models && selectedCategory.models.length > 0 ? ` (${selectedCategory.models.join(" / ")})` : ""}`
+                      : t("Vehicle category")
                   }
-                  onEdit={() => setStep(2)}
+                  onEdit={() => setStep(0)}
                 />
                 <JourneyRow
-                  label="Capacity"
-                  value={`Up to ${selectedCategory?.passenger_capacity ?? passengers} passengers (${passengers} travelling)`}
-                  onEdit={() => setStep(1)}
-                />
-                <JourneyRow
-                  label="Pricing"
+                  label={t("Capacity")}
                   value={
-                    selectedCategory?.pricing_type === "price_on_request"
-                      ? "Price on Request"
-                      : selectedCategory?.pricing_type === "unclassified"
-                        ? "Classification pending"
-                        : quote
-                          ? "Server-generated fare"
-                          : "Awaiting server quote"
+                    selectedCategory
+                      ? `${t("Up to")} ${selectedCategory.passenger_capacity} ${t("passengers")} (${passengers} ${t("travelling")})`
+                      : `${passengers} ${t("travelling; no vehicle category is configured")}`
                   }
-                  onEdit={() => setStep(2)}
+                  onEdit={() => setStep(0)}
                 />
                 <JourneyRow
-                  label="Route estimate"
+                  label={t("Pricing")}
+                  value={
+                    !canRequestOnlineFare
+                      ? selectedCategory?.pricing_type === "unclassified"
+                        ? t("Pricing classification pending")
+                        : t("Custom quotation required")
+                      : quote
+                        ? t("Server-generated fare")
+                        : t("Awaiting server quote")
+                  }
+                  onEdit={() => setStep(0)}
+                />
+                {tripType === "local" ? (
+                  <JourneyRow
+                    label={t("Billable rental inputs")}
+                    value={
+                      rentalInputValidation.valid
+                        ? `${rentalDistanceKm} km ${t("planned hire")} · ${rentalDurationHours} ${t("contracted hours")}`
+                        : t("Complete full itinerary distance and contracted hire duration")
+                    }
+                    onEdit={() => setStep(1)}
+                  />
+                ) : null}
+                <JourneyRow
+                  label={t("Driving route estimate")}
                   value={
                     routeEstimate
-                      ? `${routeEstimate.distanceKm.toFixed(1)} km · estimated ${Math.round(routeEstimate.durationHours * 60)} min drive`
-                      : "Unavailable"
+                      ? `${routeEstimate.distanceKm.toFixed(1)} km · ${t("estimated")} ${Math.round(routeEstimate.durationHours * 60)} ${t("min drive")}`
+                      : t("Unavailable")
                   }
                   onEdit={() => setStep(1)}
                 />
               </div>
 
-              {!canUseOnlineCheckout(selectedCategory) ? (
+              {!canRequestOnlineFare ? (
                 <div className="mt-6 border border-primary/50 bg-primary/5 p-5">
                   <div className="flex items-center justify-between">
                     <div>
                       <p className="eyebrow text-primary">
-                        {selectedCategory?.pricing_type === "price_on_request"
-                          ? "Custom Quotation"
-                          : "Pricing Classification"}
+                        {isLocalCatalogMockEnabled()
+                          ? "Local preview"
+                          : cityHasApprovedOnlineRateCard(selectedCity) &&
+                              canUseOnlineCheckout(selectedCategory) &&
+                              !rentalInputValidation.valid
+                            ? "Rental Details Required"
+                            : !selectedCategory ||
+                                selectedCategory.pricing_type === "price_on_request" ||
+                                !cityHasApprovedOnlineRateCard(selectedCity)
+                              ? "Custom Quotation"
+                              : "Pricing Classification"}
                       </p>
                       <p className="mt-1 font-display text-2xl font-bold uppercase">
-                        {selectedCategory?.pricing_type === "price_on_request"
-                          ? "Price on Request"
-                          : "Not Yet Classified"}
+                        {isLocalCatalogMockEnabled()
+                          ? "No action sent"
+                          : cityHasApprovedOnlineRateCard(selectedCity) &&
+                              canUseOnlineCheckout(selectedCategory) &&
+                              !rentalInputValidation.valid
+                            ? "No fare created"
+                            : !selectedCategory ||
+                                selectedCategory.pricing_type === "price_on_request" ||
+                                !cityHasApprovedOnlineRateCard(selectedCity)
+                              ? "Custom quotation"
+                              : "Not Yet Classified"}
                       </p>
                     </div>
                     <span className="border border-primary px-3 py-1 text-xs font-bold uppercase tracking-wider text-primary">
-                      {selectedCategory?.pricing_type === "price_on_request"
-                        ? "On Request"
-                        : "Unavailable"}
+                      {cityHasApprovedOnlineRateCard(selectedCity) &&
+                      canUseOnlineCheckout(selectedCategory) &&
+                      !rentalInputValidation.valid
+                          ? t("Inputs required")
+                        : !selectedCategory ||
+                            selectedCategory.pricing_type === "price_on_request" ||
+                            !cityHasApprovedOnlineRateCard(selectedCity)
+                          ? t("On Request")
+                          : t("Unavailable")}
                     </span>
                   </div>
                   <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-                    {selectedCategory?.pricing_type === "price_on_request"
-                      ? "No request has been submitted. Use the contact link below to reach the DC Cabs team."
-                      : "The catalog does not yet identify this category as fixed-price or price-on-request. Online quotes are disabled until verified catalog data is available."}
+                    {isLocalCatalogMockEnabled()
+                      ? t("No fare, enquiry, booking or payment request was sent from this local preview.")
+                      : cityHasApprovedOnlineRateCard(selectedCity) &&
+                          canUseOnlineCheckout(selectedCategory) &&
+                          !rentalInputValidation.valid
+                        ? t("Rental details are incomplete. No quote or fare was created. Complete the rental details or request a custom quote.")
+                        : !selectedCategory ||
+                            selectedCategory.pricing_type === "price_on_request" ||
+                            !cityHasApprovedOnlineRateCard(selectedCity)
+                          ? t("No request has been submitted yet. Use the link below to continue to the DC Cabs contact form with your journey details.")
+                          : t("The catalog has not classified this vehicle for online pricing. No quote or checkout is available until its pricing type is confirmed.")}
                   </p>
                 </div>
               ) : null}
 
               {message ? (
                 <p role="status" className="mt-5 text-sm text-muted-foreground">
-                  {message}
+                  {t(message)}
                 </p>
               ) : null}
-              {pricingUnavailable ? (
+              {pricingUnavailable && !isLocalCatalogMockEnabled() ? (
                 <Link
                   to="/contact"
                   search={{
@@ -1296,18 +1455,18 @@ function BookingPage() {
                   }}
                   className="mt-5 inline-block text-xs font-bold uppercase tracking-widest text-primary underline"
                 >
-                  Request a quote
+                  {t("Request a quote")}
                 </Link>
               ) : null}
               <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row">
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
+                  onClick={() => setStep(1)}
                   className="border border-border px-6 py-4 text-xs font-bold uppercase tracking-[0.18em]"
                 >
-                  Back
+                  {t("Back")}
                 </button>
-                {!canUseOnlineCheckout(selectedCategory) ? (
+                {isLocalCatalogMockEnabled() ? null : !canRequestOnlineFare ? (
                   <Link
                     to="/contact"
                     search={{
@@ -1319,23 +1478,42 @@ function BookingPage() {
                       message:
                         selectedCategory?.pricing_type === "price_on_request"
                           ? `Price-on-request category enquiry: ${selectedCategory.name}. Pickup time: ${pickupTime}.`
-                          : `Pricing classification is unavailable for ${selectedCategory?.name ?? "this category"}. Pickup time: ${pickupTime}.`,
+                          : cityHasApprovedOnlineRateCard(selectedCity) &&
+                              canUseOnlineCheckout(selectedCategory) &&
+                              !rentalInputValidation.valid
+                            ? `Local/airport rental inputs are incomplete: ${rentalInputValidation.message ?? "complete planned rental itinerary details are required"}. Route ETA and A-to-B distance are not used as local billable rental inputs.`
+                            : !selectedCategory || !cityHasApprovedOnlineRateCard(selectedCity)
+                              ? `Custom quote requested for ${cityDisplayName(selectedCity ?? { name: "selected city" })}, ${selectedCategory?.name ?? "vehicle category"}. Pickup time: ${pickupTime}.`
+                              : `Pricing classification is unavailable for ${selectedCategory?.name ?? "this category"}. Pickup time: ${pickupTime}.`,
                     }}
                     className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground hover:bg-primary-tint"
                   >
-                    {selectedCategory?.pricing_type === "price_on_request"
-                      ? "Contact DC Cabs"
-                      : "Ask DC Cabs about availability"}
+                    {t("Request custom quote from DC Cabs")}
                   </Link>
                 ) : hasUnsupportedIntermediateStops(stops) ? (
                   <div className="text-sm text-muted-foreground">
                     <p role="status" className="mb-2">
-                      Online quotes cannot include intermediate stops yet. Remove the stops before
-                      requesting a fare.
+                      {t("Online quotes cannot include intermediate stops yet. Remove the stops before requesting an online fare, or send the itinerary to DC Cabs for a custom quote.")}
                     </p>
-                    <button type="button" onClick={() => setStep(1)} className="underline">
-                      Edit journey
-                    </button>
+                    <div className="flex flex-wrap gap-4">
+                      <button type="button" onClick={() => setStep(1)} className="underline">
+                        {t("Edit journey")}
+                      </button>
+                      <Link
+                        to="/contact"
+                        search={{
+                          type: "Other",
+                          ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                          route: enquiryRoute,
+                          date: pickupDate,
+                          travelers: String(passengers),
+                          message: `Custom quote requested for ${tripTypeLabel.toLowerCase()} with intermediate stops. Pickup time: ${pickupTime}.`,
+                        }}
+                        className="font-semibold text-primary underline"
+                      >
+                        {t("Request custom quote")}
+                      </Link>
+                    </div>
                   </div>
                 ) : (
                   <button
@@ -1350,31 +1528,37 @@ function BookingPage() {
               </div>
             </div>
             <div className="self-start border border-border bg-charcoal p-6">
-              <p className="eyebrow">Journey at a glance</p>
+              <p className="eyebrow">{t("Journey at a glance")}</p>
               <p className="mt-5 text-sm">
                 {pickupDate
-                  ? new Date(`${pickupDate}T00:00`).toLocaleDateString(undefined, {
+                  ? new Date(`${pickupDate}T00:00`).toLocaleDateString(homeLanguages[language].htmlLang, {
                       dateStyle: "long",
                     })
-                  : "Select a date"}{" "}
-                · {pickupTime || "Select a time"}
+                  : t("Select a date")}{" "}
+                · {pickupTime || t("Select a time")}
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
-                {passengers} passenger{passengers === 1 ? "" : "s"} · {tripTypeLabel} ·{" "}
-                {packageTier.replaceAll("_", " ")}
+                {passengers} {passengers === 1 ? t("passenger") : t("passengers")} · {t(tripTypeLabel)} ·{" "}
+                {t(packages.local.find((option) => option.value === packageTier)?.label ?? packageTier.replaceAll("_", " "))}
               </p>
+              {tripType === "local" ? (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {t("Rental basis:")} {rentalDistanceKm || "—"} {t("planned km")} · {rentalDurationHours || "—"}
+                  {` ${t("contracted hours. Map route estimates do not set these values.")}`}
+                </p>
+              ) : null}
               <div className="mt-5 border border-border px-4 py-5">
-                <p className="eyebrow">Route preview</p>
+                <p className="eyebrow">{t("Route preview")}</p>
                 <p className="mt-3 text-sm">{enquiryRoute}</p>
                 {routeEstimate ? (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {routeEstimate.distanceKm.toFixed(1)} km · Estimated drive time:{" "}
-                    {Math.round(routeEstimate.durationHours * 60)} min
+                    {routeEstimate.distanceKm.toFixed(1)} km · {t("Estimated drive time:")}{" "}
+                    {Math.round(routeEstimate.durationHours * 60)} {t("min")}
                   </p>
                 ) : null}
               </div>
               <div className="mt-5 border-t border-border pt-4">
-                <p className="eyebrow">Vehicle Category</p>
+                <p className="eyebrow">{t("Vehicle Category")}</p>
                 <p className="mt-2 text-sm font-semibold">{selectedCategory?.name ?? "—"}</p>
                 {selectedCategory?.models && selectedCategory.models.length > 0 ? (
                   <p className="mt-1 text-xs text-muted-foreground">
@@ -1382,9 +1566,9 @@ function BookingPage() {
                   </p>
                 ) : null}
                 <p className="mt-2 text-xs font-bold uppercase text-primary">
-                  {selectedCategory?.pricing_type === "price_on_request"
-                    ? "Price on Request"
-                    : "Server Rate Card"}
+                  {!canRequestOnlineFare
+                    ? "Custom quotation required"
+                    : "Mumbai rate card · server-priced"}
                 </p>
               </div>
             </div>
@@ -1394,14 +1578,14 @@ function BookingPage() {
         {step === 4 ? (
           <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.75fr]">
             <div>
-              <p className="eyebrow text-primary">Step 04 · Details</p>
-              <h2 className="font-display mt-3 text-3xl font-bold uppercase">Who’s travelling?</h2>
+              <p className="eyebrow text-primary">{t("Step 04 · Details")}</p>
+              <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Who’s travelling?")}</h2>
               <p className="mt-3 text-sm text-muted-foreground">
-                We’ll use these details to coordinate your journey.
+                {t("We’ll use these details to coordinate your journey.")}
               </p>
               <div className="mt-8 grid gap-5 sm:grid-cols-2">
                 <label className="block text-sm">
-                  <span className="eyebrow">Full name</span>
+                  <span className="eyebrow">{t("Full name")}</span>
                   <input
                     autoComplete="name"
                     maxLength={120}
@@ -1421,7 +1605,7 @@ function BookingPage() {
                   ) : null}
                 </label>
                 <label className="block text-sm">
-                  <span className="eyebrow">Email</span>
+                  <span className="eyebrow">{t("Email")}</span>
                   <input
                     type="email"
                     autoComplete="email"
@@ -1444,7 +1628,7 @@ function BookingPage() {
                   ) : null}
                 </label>
                 <label className="block text-sm">
-                  <span className="eyebrow">Phone</span>
+                  <span className="eyebrow">{t("Phone")}</span>
                   <input
                     type="tel"
                     autoComplete="tel"
@@ -1468,7 +1652,7 @@ function BookingPage() {
                 </label>
                 <label className="block text-sm">
                   <span className="eyebrow">
-                    Company <span className="text-muted-foreground">Optional</span>
+                    {t("Company")} <span className="text-muted-foreground">{t("Optional")}</span>
                   </span>
                   <input
                     autoComplete="organization"
@@ -1480,7 +1664,7 @@ function BookingPage() {
                 </label>
                 <label className="block text-sm sm:col-span-2">
                   <span className="eyebrow">
-                    Special instructions <span className="text-muted-foreground">Optional</span>
+                    {t("Special instructions")} <span className="text-muted-foreground">{t("Optional")}</span>
                   </span>
                   <textarea
                     maxLength={1000}
@@ -1498,8 +1682,8 @@ function BookingPage() {
                   className="border border-border px-6 py-4 text-xs font-bold uppercase tracking-[0.18em]"
                 >
                   {selectedCategory?.pricing_type === "price_on_request"
-                    ? "Back to quote"
-                    : "Back to fare"}
+                    ? t("Back to quote")
+                    : t("Back to fare")}
                 </button>
                 <button
                   type="button"
@@ -1512,7 +1696,7 @@ function BookingPage() {
                     setShowCustomerErrors(true);
                     if (
                       customerDetailsValid &&
-                      canUseOnlineCheckout(selectedCategory) &&
+                      canRequestOnlineFare &&
                       Boolean(quote && !quoteExpired)
                     ) {
                       setStep(5);
@@ -1520,7 +1704,7 @@ function BookingPage() {
                   }}
                   className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
                 >
-                  Review journey
+                  {t("Review journey")}
                 </button>
               </div>
               {showCustomerErrors && !customerDetailsValid ? (
@@ -1529,15 +1713,19 @@ function BookingPage() {
                   role="alert"
                   className="mt-5 border border-border p-4 text-sm"
                 >
-                  Please correct the highlighted contact details before reviewing your booking.
+                  {t("Please correct the highlighted contact details before reviewing your booking.")}
                 </div>
               ) : null}
             </div>
-            {selectedCategory?.pricing_type === "price_on_request" ? (
+            {selectedCategory && !canRequestOnlineFare ? (
               <div className="self-start border border-border bg-charcoal p-6">
-                <p className="eyebrow text-primary">Price on Request</p>
+                <p className="eyebrow text-primary">
+                  {selectedCategory?.pricing_type === "unclassified"
+                    ? "Classification pending"
+                    : "Custom quotation"}
+                </p>
                 <h3 className="font-display mt-3 text-2xl font-bold uppercase">
-                  {selectedCategory.name}
+                  {t(selectedCategory.name)}
                 </h3>
                 {selectedCategory.models && selectedCategory.models.length > 0 ? (
                   <p className="mt-1.5 text-xs text-muted-foreground">
@@ -1546,27 +1734,30 @@ function BookingPage() {
                 ) : null}
                 <div className="mt-5 space-y-3 border-t border-border pt-4 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Capacity</span>
-                    <span>Up to {selectedCategory.passenger_capacity} passengers</span>
+                    <span className="text-muted-foreground">{t("Capacity")}</span>
+                    <span>{t("Up to")} {selectedCategory.passenger_capacity} {t("passengers")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Passengers</span>
-                    <span>{passengers} travelling</span>
+                    <span className="text-muted-foreground">{t("Passengers")}</span>
+                    <span>{passengers} {t("travelling")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Route</span>
+                    <span className="text-muted-foreground">{t("Route")}</span>
                     <span className="text-right">
                       {pickupLabel} → {destinationLabel}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Pricing</span>
-                    <span className="font-bold text-primary">Price on Request</span>
+                    <span className="text-muted-foreground">{t("Pricing")}</span>
+                    <span className="font-bold text-primary">
+                      {selectedCategory?.pricing_type === "unclassified"
+                        ? t("Unavailable")
+                        : t("No online rate")}
+                    </span>
                   </div>
                 </div>
                 <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-                  No enquiry has been submitted. The online form cannot send price-on-request
-                  enquiries yet; contact DC Cabs directly to send your requirements.
+                  {t("No quote request has been submitted. Continue through the contact form to send your journey details to DC Cabs.")}
                 </p>
               </div>
             ) : (
@@ -1588,61 +1779,65 @@ function BookingPage() {
           <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.75fr]">
             <div>
               <p className="eyebrow text-primary">
-                {selectedCategory?.pricing_type === "price_on_request"
+                {t(selectedCategory?.pricing_type === "price_on_request"
                   ? "Step 05 · Review Quote Request"
-                  : "Step 05 · Review"}
+                  : "Step 05 · Review")}
               </p>
               <h2 className="font-display mt-3 text-3xl font-bold uppercase">
-                Review your itinerary
+                {t("Review your itinerary")}
               </h2>
               <div className="mt-7 border-t border-border">
-                <JourneyRow label="Journey" value={enquiryRoute} onEdit={() => setStep(1)} />
+                <JourneyRow label={t("Journey")} value={enquiryRoute} onEdit={() => setStep(1)} />
                 <JourneyRow
-                  label="Date & time"
-                  value={`${pickupDate} · ${pickupTime}${selectedCity ? ` (${selectedCity.name} local time)` : ""}`}
+                  label={t("Date & time")}
+                  value={`${pickupDate} · ${pickupTime}${selectedCity ? ` (${selectedCity.name} ${t("local time")})` : ""}`}
                   onEdit={() => setStep(1)}
                 />
                 <JourneyRow
-                  label="Passengers & trip"
-                  value={`${passengers} passenger${passengers === 1 ? "" : "s"} · ${tripTypeLabel} · ${tripDays} day${tripDays === 1 ? "" : "s"}`}
+                  label={t("Passengers & trip")}
+                  value={`${passengers} ${passengers === 1 ? t("passenger") : t("passengers")} · ${t(tripTypeLabel)} · ${tripDays} ${t(tripDays === 1 ? "day" : "days")}`}
                   onEdit={() => setStep(1)}
                 />
                 <JourneyRow
-                  label="Vehicle"
+                  label={t("Vehicle")}
                   value={
                     selectedCategory
-                      ? `${selectedCategory.name}${selectedCategory.models && selectedCategory.models.length > 0 ? ` (${selectedCategory.models.join(" / ")})` : ""}`
+                      ? `${t(selectedCategory.name)}${selectedCategory.models && selectedCategory.models.length > 0 ? ` (${selectedCategory.models.join(" / ")})` : ""}`
                       : "—"
                   }
-                  onEdit={() => setStep(2)}
+                  onEdit={() => setStep(0)}
                 />
                 <JourneyRow
-                  label="Pricing"
+                  label={t("Pricing")}
                   value={
-                    selectedCategory?.pricing_type === "price_on_request"
-                      ? "Price on Request (enquiry not submitted)"
-                      : selectedCategory?.pricing_type === "unclassified"
-                        ? "Pricing classification pending"
-                        : "Server-generated fare quote"
+                    !canRequestOnlineFare
+                      ? selectedCategory?.pricing_type === "unclassified"
+                        ? t("Pricing classification pending")
+                        : selectedCategory?.pricing_type === "price_on_request"
+                          ? t("Price-on-request enquiry (not submitted)")
+                          : t("Custom quotation required")
+                      : quote
+                        ? t("Server-generated fare quote")
+                        : t("Awaiting server quote")
                   }
                   onEdit={() => setStep(3)}
                 />
                 <JourneyRow
-                  label="Customer"
+                  label={t("Customer")}
                   value={`${name} · ${email} · ${phone}`}
                   onEdit={() => setStep(4)}
                 />
               </div>
-              {canUseOnlineCheckout(selectedCategory) && quoteExpired ? (
+              {canRequestOnlineFare && quoteExpired ? (
                 <p role="alert" className="mt-5 border border-primary/50 p-4 text-sm">
-                  <span className="eyebrow text-primary">Quote expired</span>
+                  <span className="eyebrow text-primary">{t("Quote expired")}</span>
                   <br />
-                  Request a new fare before continuing.
+                  {t("Request a new fare before continuing.")}
                 </p>
               ) : null}
               {message ? (
                 <p role="alert" className="mt-4 text-sm text-muted-foreground">
-                  {message}
+                  {t(message)}
                 </p>
               ) : null}
               <div className="mt-8 flex flex-col-reverse gap-3 sm:flex-row">
@@ -1651,25 +1846,29 @@ function BookingPage() {
                   onClick={() => setStep(4)}
                   className="border border-border px-6 py-4 text-xs font-bold uppercase tracking-[0.18em]"
                 >
-                  Back to details
+                  {t("Back to details")}
                 </button>
                 <button
                   type="button"
-                  disabled={
-                    busy || !canUseOnlineCheckout(selectedCategory) || !quote || quoteExpired
-                  }
+                  disabled={busy || !canRequestOnlineFare || !quote || quoteExpired}
                   onClick={() => void createBooking()}
                   className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
                 >
-                  {busy ? "Securing booking…" : "Continue to secure payment"}
+                  {busy ? t("Securing booking…") : t("Continue to secure payment")}
                 </button>
               </div>
             </div>
-            {selectedCategory?.pricing_type === "price_on_request" ? (
+            {selectedCategory && !canRequestOnlineFare ? (
               <div className="self-start border border-border bg-charcoal p-6">
-                <p className="eyebrow text-primary">Price on Request</p>
+                <p className="eyebrow text-primary">
+                  {selectedCategory.pricing_type === "price_on_request"
+                    ? "Price on Request"
+                    : selectedCategory.pricing_type === "unclassified"
+                      ? "Classification pending"
+                      : "Custom quotation"}
+                </p>
                 <h3 className="font-display mt-3 text-2xl font-bold uppercase">
-                  {selectedCategory.name}
+                  {t(selectedCategory.name)}
                 </h3>
                 {selectedCategory.models && selectedCategory.models.length > 0 ? (
                   <p className="mt-1.5 text-xs text-muted-foreground">
@@ -1678,21 +1877,24 @@ function BookingPage() {
                 ) : null}
                 <div className="mt-5 space-y-3 border-t border-border pt-4 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Capacity</span>
-                    <span>Up to {selectedCategory.passenger_capacity} passengers</span>
+                    <span className="text-muted-foreground">{t("Capacity")}</span>
+                    <span>{t("Up to")} {selectedCategory.passenger_capacity} {t("passengers")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Passengers</span>
-                    <span>{passengers} travelling</span>
+                    <span className="text-muted-foreground">{t("Passengers")}</span>
+                    <span>{passengers} {t("travelling")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">Pricing</span>
-                    <span className="font-bold text-primary">Price on Request</span>
+                    <span className="text-muted-foreground">{t("Pricing")}</span>
+                    <span className="font-bold text-primary">
+                      {selectedCategory.pricing_type === "unclassified"
+                        ? t("Unavailable")
+                        : "No online rate"}
+                    </span>
                   </div>
                 </div>
                 <p className="mt-5 text-xs leading-relaxed text-muted-foreground">
-                  No enquiry has been submitted and no team notification was sent. Contact DC Cabs
-                  directly to send your requirements.
+                  {t("No quote request has been submitted. Use the contact form to share your journey details with DC Cabs.")}
                 </p>
               </div>
             ) : (
@@ -1712,13 +1914,12 @@ function BookingPage() {
 
         {step === 6 ? (
           <div className="mt-8 max-w-2xl">
-            <p className="eyebrow text-primary">Step 06 · Payment</p>
+                <p className="eyebrow text-primary">{t("Step 06 · Payment")}</p>
             <h2 className="font-display mt-3 text-3xl font-bold uppercase">
-              Complete your booking
+              {t("Complete your booking")}
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Your booking is secured in the DC Cabs system. Continue through Razorpay’s secure
-              checkout to complete payment.
+              {t("Your booking is secured in the DC Cabs system. Continue through Razorpay’s secure checkout to complete payment.")}
             </p>
             {booking?.paymentAccessToken ? (
               <div className="mt-8">
@@ -1728,10 +1929,10 @@ function BookingPage() {
               </div>
             ) : (
               <div className="mt-8 border border-border bg-charcoal p-6">
-                <p className="eyebrow text-primary">Secure checkout unavailable</p>
+                <p className="eyebrow text-primary">{t("Secure checkout unavailable")}</p>
                 <p className="mt-3 text-sm text-muted-foreground">
-                  Online payment is not configured for this deployment. Contact DC Cabs with booking{" "}
-                  {booking?.bookingReference} to complete the arrangement.
+                  {t("Online payment is not configured for this deployment. Contact DC Cabs with booking")} {" "}
+                  {booking?.bookingReference} {t("to complete the arrangement.")}
                 </p>
                 <Link
                   to="/contact"
@@ -1745,7 +1946,7 @@ function BookingPage() {
                   }}
                   className="mt-5 inline-block text-xs font-bold uppercase tracking-widest text-primary underline"
                 >
-                  Contact DC Cabs
+                  {t("Contact DC Cabs")}
                 </Link>
               </div>
             )}
@@ -1769,12 +1970,13 @@ function QuotePanel({
   expired: boolean;
   onRefresh: () => void;
 }) {
+  const { language, t } = useSiteLanguage();
   if (!quote)
     return (
       <div className="self-start border border-border bg-charcoal p-6">
-        <p className="eyebrow">Server fare</p>
+        <p className="eyebrow">{t("Server fare")}</p>
         <p className="mt-4 text-sm text-muted-foreground">
-          Request a fare to see the current server-generated amount and included charges.
+          {t("Request a fare to see the current server-generated amount and included charges.")}
         </p>
       </div>
     );
@@ -1785,14 +1987,14 @@ function QuotePanel({
   return (
     <aside
       className="self-start border border-border bg-charcoal p-6"
-      aria-label="Server-generated fare"
+      aria-label={t("Server-generated fare")}
     >
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="eyebrow text-primary">DC Cabs fare</p>
+          <p className="eyebrow text-primary">{t("DC Cabs fare")}</p>
           <p className="mt-2 text-xs text-muted-foreground">
             {expired
-              ? "Quote expired"
+              ? t("Quote expired")
               : `Reserved for ${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`}
           </p>
         </div>
@@ -1802,16 +2004,18 @@ function QuotePanel({
             onClick={onRefresh}
             className="text-xs font-semibold uppercase tracking-wider text-primary"
           >
-            Request new fare
+            {t("Request new fare")}
           </button>
         ) : null}
       </div>
 
-      {allowances?.["includedKm"] != null || inputs?.["distanceKm"] != null ? (
+      {allowances?.["includedKm"] != null ||
+      inputs?.["routeEstimateDistanceKm"] != null ||
+      inputs?.["billableDistanceKm"] != null ? (
         <div className="mt-4 space-y-1.5 border-y border-border/60 py-3 text-xs text-muted-foreground">
           {quote.pricing.effectivePackageTier ? (
             <div className="flex justify-between">
-              <span>Applied package:</span>
+              <span>{t("Applied package:")}</span>
               <span className="font-medium text-foreground">
                 {quote.pricing.effectivePackageTier.replaceAll("_", " / ")}
               </span>
@@ -1819,44 +2023,56 @@ function QuotePanel({
           ) : null}
           {allowances?.["includedKm"] != null ? (
             <div className="flex justify-between">
-              <span>Included distance:</span>
-              <span className="font-medium text-foreground">{allowances["includedKm"]} km</span>
+              <span>{t("Included distance:")}</span>
+              <span className="font-medium text-foreground">{allowances["includedKm"]} {t("km")}</span>
             </div>
           ) : null}
           {allowances?.["includedHours"] != null ? (
             <div className="flex justify-between">
-              <span>Included duration:</span>
+              <span>{t("Included duration:")}</span>
               <span className="font-medium text-foreground">
-                {allowances["includedHours"]} hours
+                {allowances["includedHours"]} {t("hours")}
               </span>
             </div>
           ) : null}
-          {inputs?.["distanceKm"] != null ? (
+          {inputs?.["routeEstimateDistanceKm"] != null ? (
             <div className="flex justify-between">
-              <span>Calculated route:</span>
-              <span className="font-medium text-foreground">{inputs["distanceKm"]} km</span>
+              <span>{t("Route estimate:")}</span>
+              <span className="font-medium text-foreground">
+                {inputs["routeEstimateDistanceKm"]} {t("km")}
+              </span>
             </div>
           ) : null}
           {allowances?.["minimumDailyKm"] != null ? (
             <div className="flex justify-between">
-              <span>Minimum billable distance:</span>
+              <span>{t("Minimum billable distance:")}</span>
               <span className="font-medium text-foreground">
-                {Number(allowances["minimumDailyKm"]) * Number(inputs?.["tripDays"] ?? 1)} km
+                {Number(allowances["minimumDailyKm"]) * Number(inputs?.["tripDays"] ?? 1)} {t("km")}
               </span>
             </div>
           ) : null}
-          {inputs?.["billableDistanceKm"] != null &&
-          inputs["billableDistanceKm"] !== inputs["distanceKm"] ? (
+          {inputs?.["billableRentalDistanceKm"] == null &&
+          inputs?.["billableDistanceKm"] != null &&
+          (inputs["billableDistanceKm"] !== inputs["routeEstimateDistanceKm"] ||
+            inputs["routeEstimateDistanceKm"] == null) ? (
             <div className="flex justify-between">
-              <span>Billable distance:</span>
-              <span className="font-medium text-foreground">{inputs["billableDistanceKm"]} km</span>
+              <span>{t("Billable distance:")}</span>
+              <span className="font-medium text-foreground">{inputs["billableDistanceKm"]} {t("km")}</span>
             </div>
           ) : null}
-          {inputs?.["durationHours"] != null ? (
+          {inputs?.["billableRentalDistanceKm"] != null ? (
             <div className="flex justify-between">
-              <span>Server ETA estimate:</span>
+              <span>{t("Total planned rental itinerary:")}</span>
               <span className="font-medium text-foreground">
-                {Number(inputs["durationHours"]).toFixed(2)} hours
+                {inputs["billableRentalDistanceKm"]} {t("km")}
+              </span>
+            </div>
+          ) : null}
+          {inputs?.["contractedRentalDurationHours"] != null ? (
+            <div className="flex justify-between">
+              <span>{t("Contracted hire duration:")}</span>
+              <span className="font-medium text-foreground">
+                {inputs["contractedRentalDurationHours"]} {t("hours")}
               </span>
             </div>
           ) : null}
@@ -1869,13 +2085,13 @@ function QuotePanel({
             key={key}
             className={`flex justify-between gap-4 border-b border-border/70 py-3 text-sm ${key === "total" ? "text-base font-bold text-primary" : "text-muted-foreground"}`}
           >
-            <span>{titleForComponent(key)}</span>
-            <span>{key === "taxRatePercent" ? `${value}%` : money(value, currency)}</span>
+            <span>{t(titleForComponent(key))}</span>
+            <span>{key === "taxRatePercent" ? `${value}%` : money(value, currency, homeLanguages[language].htmlLang)}</span>
           </div>
         ))}
       </div>
       <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-        Authoritative fare calculated server-side according to DC Cabs Mumbai rate card.
+        {t("Authoritative fare calculated server-side according to DC Cabs Mumbai rate card.")}
       </p>
     </aside>
   );

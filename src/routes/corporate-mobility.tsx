@@ -9,6 +9,7 @@ import europe from "@/assets/dest-europe.jpg";
 import { Reveal } from "@/components/site/Reveal";
 import { ClosingCTA, CTALink, PageHero, SectionHeading } from "@/components/site/ui";
 import { Differentiators, ServiceList } from "@/components/site/sections";
+import { useSiteLanguage } from "@/lib/site-language";
 
 export const Route = createFileRoute("/corporate-mobility")({
   head: () => ({
@@ -36,11 +37,12 @@ const corpServices: { title: string; body: string; image?: string }[] = [
 const audiences = ["International Tour Operators", "DMCs", "Corporate Travel Departments", "Travel Management Companies", "Global Travel Partners", "MICE Organizers"];
 
 function Corporate() {
+  const { t } = useSiteLanguage();
   return (
     <>
       <PageHero
         eyebrow="Corporate mobility"
-        title={<>Global mobility. <br /><span className="text-foreground/40">Local expertise.</span></>}
+        title={<>{t("Global mobility.")} <br /><span className="text-foreground/40">{t("Local expertise.")}</span></>}
         intro="From Pan-India corporate transportation to international destination mobility, DC Cabs provides dependable ground transportation for businesses, travelers and global travel partners."
         image={corporate}
       >
@@ -49,7 +51,7 @@ function Corporate() {
 
       <section className="py-24 md:py-36">
         <div className="container-x">
-          <SectionHeading eyebrow="Capabilities" title={<>Built for business. <br /><span className="text-foreground/40">Driven by reliability.</span></>} className="mb-16" />
+          <SectionHeading eyebrow="Capabilities" title={<>{t("Built for business.")} <br /><span className="text-foreground/40">{t("Driven by reliability.")}</span></>} className="mb-16" />
           <ServiceList items={corpServices} />
         </div>
       </section>
@@ -58,7 +60,7 @@ function Corporate() {
         <div className="container-x grid gap-16 lg:grid-cols-2">
           <SectionHeading
             eyebrow="B2B partnerships"
-            title={<>Built for international partners.</>}
+            title={<>{t("Built for international partners.")}</>}
             intro="A high-reliability in-destination partner for operators and travel teams moving guests through India and beyond — one point of coordination for ground mobility and customized travel."
           />
           <Reveal delay={150}>
@@ -66,7 +68,7 @@ function Corporate() {
               {audiences.map((a, i) => (
                 <li key={a} className="flex items-baseline gap-6 border-b border-border py-6">
                   <span className="text-xs tabular-nums text-muted-foreground">0{i + 1}</span>
-                  <span className="font-display text-2xl font-bold uppercase md:text-3xl">{a}</span>
+                  <span className="font-display text-2xl font-bold uppercase md:text-3xl">{t(a)}</span>
                 </li>
               ))}
             </ul>
