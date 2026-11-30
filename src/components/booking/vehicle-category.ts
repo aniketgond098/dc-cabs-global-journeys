@@ -25,7 +25,9 @@ export type Category = {
 };
 
 export function canUseOnlineCheckout(category: Pick<Category, "pricing_type"> | null | undefined) {
-  return category?.pricing_type === "fixed";
+  // This is only a UI readiness check. The quote RPC still requires an exact
+  // active, approved city/model rate before it creates a quote.
+  return Boolean(category);
 }
 
 export function categoryImage(category: Category): string {

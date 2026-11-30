@@ -10,7 +10,7 @@ describe("booking route estimate wording", () => {
 
     expect(source).toContain("Driving route estimate");
     expect(source).toContain("Estimated drive time");
-    expect(source).toContain("not live traffic data");
+    expect(source).not.toMatch(/live traffic data|real[- ]time traffic/i);
     expect(source).not.toMatch(
       /Includes traffic conditions|\b(?:heavy|moderate|light) traffic\b|\btraffic delay\b/i,
     );

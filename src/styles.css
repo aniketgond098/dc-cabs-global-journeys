@@ -73,12 +73,35 @@
   }
   html {
     scroll-behavior: smooth;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
   body {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  p {
+    overflow-wrap: anywhere;
+  }
+  a,
+  button {
+    min-width: 0;
+  }
+  img,
+  svg,
+  video,
+  canvas {
+    max-width: 100%;
   }
   ::selection {
     background: var(--color-primary);
@@ -112,7 +135,7 @@
   width: 100%;
   max-width: 88rem;
   margin-inline: auto;
-  padding-inline: 1.25rem;
+  padding-inline: clamp(1rem, 5.3vw, 1.25rem);
   @media (width >= 48rem) {
     padding-inline: 2.5rem;
   }
@@ -136,6 +159,13 @@
 }
 @utility animate-slow-zoom {
   animation: slow-zoom 2.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@media (max-width: 24rem) {
+  .animate-slow-zoom {
+    animation: none;
+    transform: none;
+  }
 }
 
 @keyframes dash {

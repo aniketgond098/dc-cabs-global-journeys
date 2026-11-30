@@ -22,7 +22,6 @@ import {
 import {
   buildQuoteRequestPayload,
   hasUnsupportedIntermediateStops,
-  validateRentalInputs,
 } from "@/lib/booking-request";
 import { validateCustomerDetails } from "@/lib/booking-customer-details";
 import { dateInTimeZone, pickupDateTimeToIso } from "@/lib/booking-time";
@@ -90,6 +89,8 @@ function titleForComponent(value: string) {
       return "Extra Hours";
     case "driverAllowance":
       return "Driver Allowance";
+    case "nightHalt":
+      return "Night Halt";
     case "nightSurcharge":
       return "Night Charge (10 PM – 6 AM)";
     case "airportCharge":
@@ -163,8 +164,6 @@ function BookingPage() {
   const [locationsRetry, setLocationsRetry] = useState(0);
   const [tripType, setTripType] = useState<TripType>("local");
   const [packageTier, setPackageTier] = useState("4hr_40km");
-  const [rentalDistanceKm, setRentalDistanceKm] = useState("");
-  const [rentalDurationHours, setRentalDurationHours] = useState("");
   const [pickup, setPickup] = useState<JourneyLocation | null>(null);
   const [stops, setStops] = useState<JourneyLocation[]>([]);
   const [destination, setDestination] = useState<JourneyLocation | null>(null);
@@ -173,7 +172,9 @@ function BookingPage() {
   const [pickupTime, setPickupTime] = useState("");
   const [passengers, setPassengers] = useState(2);
   const [tripDays, setTripDays] = useState(1);
+  const [nightHaltCount, setNightHaltCount] = useState(0);
   const [vehicleId, setVehicleId] = useState("");
+  const [vehicleModel, setVehicleModel] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [categoryRetry, setCategoryRetry] = useState(0);
@@ -259,6 +260,7 @@ function BookingPage() {
       setCityId(newCityId);
       setCategories([]);
       setVehicleId("");
+      setVehicleModel("");
       setCategoriesError("");
       setPickup(null);
       setStops([]);
@@ -285,6 +287,14 @@ function BookingPage() {
   }, [routeEstimate, pickupAt]);
 
   const selectedCategory = categories.find((category) => category.id === vehicleId) ?? null;
+  const selectedVehicleModel = selectedCategory?.models?.includes(vehicleModel)
+    ? vehicleModel
+    : selectedCategory?.models?.length === 1
+      ? selectedCategory.models[0]!
+      : "";
+  const selectedVehicleLabel = selectedCategory
+    ? `${selectedCategory.name}${selectedVehicleModel ? ` · ${selectedVehicleModel}` : ""}`
+    : "";
   const customerErrors = validateCustomerDetails({ name, email, phone });
   const customerDetailsValid = Object.keys(customerErrors).length === 0;
 
@@ -292,6 +302,7 @@ function BookingPage() {
   useEffect(() => {
     if (selectedCategory && selectedCategory.passenger_capacity < passengers) {
       setVehicleId("");
+      setVehicleModel("");
       invalidateQuote();
       setMessage("The selected vehicle no longer fits your passenger count. Please choose another category.");
     }
@@ -300,6 +311,7 @@ function BookingPage() {
   useEffect(() => {
     if (vehicleId && !categoriesLoading && !categoriesError && !selectedCategory) {
       setVehicleId("");
+      setVehicleModel("");
       invalidateQuote();
       setMessage("That category is not available for the selected city and pickup time. Please choose another category.");
     }
@@ -344,6 +356,7 @@ function BookingPage() {
     if (!cityId) {
       setCategories([]);
       setVehicleId("");
+      setVehicleModel("");
       return;
     }
     const controller = new AbortController();
@@ -440,27 +453,8 @@ function BookingPage() {
       return;
     }
     if (!pickup?.cityId || !destination?.cityId || !pickupAt || !vehicleId) return;
-    const rentalInputValidation = validateRentalInputs(
-      tripType,
-      rentalDistanceKm,
-      rentalDurationHours,
-    );
-    if (!rentalInputValidation.valid) {
-      setPricingUnavailable(true);
-      setMessage(rentalInputValidation.message ?? "Complete the rental details to request a fare.");
-      return;
-    }
-    if (!cityHasApprovedOnlineRateCard(selectedCity)) {
-      setPricingUnavailable(true);
-      setMessage(
-        "Online rates are not configured for this city yet. Continue to request a custom quote from our team.",
-      );
-      return;
-    }
-    if (!canUseOnlineCheckout(selectedCategory)) {
-      setMessage(
-        "This category is not classified for fixed-price online booking. No quote or payment can be created; contact DC Cabs directly.",
-      );
+    if (!selectedVehicleModel) {
+      setMessage("Choose the exact vehicle model before requesting a fare.");
       return;
     }
     if (hasUnsupportedIntermediateStops(stops)) {
@@ -488,14 +482,10 @@ function BookingPage() {
             ...(destination.id ? { destinationLocationId: destination.id } : {}),
             pickupAt,
             vehicleCategoryId: vehicleId,
+            vehicleModel: selectedVehicleModel,
             passengerCount: passengers,
             tripDays,
-            ...(tripType === "local" && rentalDistanceKm.trim()
-              ? { rentalDistanceKm: Number(rentalDistanceKm) }
-              : {}),
-            ...(tripType !== "outstation" && rentalDurationHours.trim()
-              ? { rentalDurationHours: Number(rentalDurationHours) }
-              : {}),
+            nightHaltCount: tripType === "outstation" ? nightHaltCount : 0,
           }),
         ),
       });
@@ -540,7 +530,7 @@ function BookingPage() {
     if (isLocalCatalogMockEnabled()) return;
     if (
       !cityHasApprovedOnlineRateCard(selectedCity) ||
-      !canUseOnlineCheckout(selectedCategory) ||
+      !selectedVehicleModel ||
       !quote ||
       quoteExpired ||
       busy
@@ -593,7 +583,7 @@ function BookingPage() {
     }) &&
     stopsValid &&
     !categoriesLoading &&
-    (categories.length === 0 || Boolean(selectedCategory));
+    (categories.length === 0 || Boolean(selectedCategory && selectedVehicleModel));
   const rideSelectionReady = canContinueRideSelection({
     cityId,
     citiesLoading,
@@ -603,16 +593,12 @@ function BookingPage() {
     categoriesError,
     selectedCategory,
     passengers,
-  });
-  const rentalInputValidation = validateRentalInputs(
-    tripType,
-    rentalDistanceKm,
-    rentalDurationHours,
-  );
+  }) && (categories.length === 0 || Boolean(selectedCategory && selectedVehicleModel));
+  const rentalInputValidation: { valid: boolean; message?: string } = { valid: true };
   const canRequestOnlineFare = Boolean(
     cityHasApprovedOnlineRateCard(selectedCity) &&
-    canUseOnlineCheckout(selectedCategory) &&
-    rentalInputValidation.valid,
+    selectedCategory &&
+    selectedVehicleModel,
   );
   const bookingStepForProgress = [0, 1, 3, 4, 5, 6] as const;
   const progressStep = step === 0 || step === 1 ? step : step - 1;
@@ -638,7 +624,7 @@ function BookingPage() {
         </p>
         <div className="mt-6 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
           <div>
-            <h1 className="font-display text-[clamp(3rem,7vw,6rem)] font-extrabold uppercase">
+            <h1 className="font-display text-[clamp(2.25rem,7vw,6rem)] font-extrabold uppercase">
               {t("Plan your journey")}
             </h1>
             <p className="mt-5 max-w-2xl leading-relaxed text-muted-foreground">
@@ -673,11 +659,11 @@ function BookingPage() {
                 to="/contact"
                 search={{
                   type: "Other",
-                  ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                  ...(selectedVehicleLabel ? { vehicle: selectedVehicleLabel } : {}),
                   route: enquiryRoute,
                   date: pickupDate,
                   travelers: String(passengers),
-                  message: `Online fare unavailable for ${tripTypeLabel.toLowerCase()}. Pickup time: ${pickupTime}. Vehicle: ${selectedCategory?.name ?? "Not selected"}.`,
+                  message: `Online fare unavailable for ${tripTypeLabel.toLowerCase()}. Pickup time: ${pickupTime}. Vehicle: ${selectedVehicleLabel || "Not selected"}.`,
                 }}
                 className="mt-4 inline-block text-xs font-bold uppercase tracking-[0.18em] text-primary underline underline-offset-4"
               >
@@ -813,11 +799,33 @@ function BookingPage() {
                       onSelect={() => {
                         if (category.passenger_capacity < passengers) return;
                         setVehicleId(category.id);
+                        setVehicleModel(category.models?.length === 1 ? category.models[0]! : "");
                         invalidateQuote();
                       }}
                     />
                   ))}
                 </div>
+              ) : null}
+              {selectedCategory && (selectedCategory.models?.length ?? 0) > 1 ? (
+                <label className="mt-5 block max-w-xl text-sm">
+                  <span className="eyebrow">{t("Choose the exact vehicle model")}</span>
+                  <select
+                    className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                    value={vehicleModel}
+                    onChange={(event) => {
+                      setVehicleModel(event.target.value);
+                      invalidateQuote();
+                    }}
+                  >
+                    <option value="">{t("Select a model")}</option>
+                    {selectedCategory.models?.map((model) => (
+                      <option value={model} key={model}>{model}</option>
+                    ))}
+                  </select>
+                  <span className="mt-2 block text-xs text-muted-foreground">
+                    {t("The rate card is model-specific. Models without a configured rate will be offered as a custom quote.")}
+                  </span>
+                </label>
               ) : null}
             </div>
 
@@ -1044,79 +1052,14 @@ function BookingPage() {
                         {t("If either 4 hours or 40 km is exceeded, the 8-hour / 80-km package applies. Extra charges apply only beyond 8 hours or 80 km.")}
                       </p>
                     </div>
-                    <div className="grid gap-5 sm:grid-cols-2">
-                      <label className="block text-sm">
-                        <span className="eyebrow">{t("Total planned rental distance (km)")}</span>
-                        <input
-                          className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                          type="number"
-                          min="0.01"
-                          max="9999999.99"
-                          step="0.1"
-                          inputMode="decimal"
-                          value={rentalDistanceKm}
-                          onChange={(event) => {
-                            setRentalDistanceKm(event.target.value);
-                            invalidateQuote();
-                          }}
-                          aria-describedby="local-rental-distance-help"
-                        />
-                        <span
-                          id="local-rental-distance-help"
-                          className="mt-2 block text-xs leading-relaxed text-muted-foreground"
-                        >
-                          {t("Enter all planned driving in this hire, including intermediate legs. Do not use the pickup-to-drop-off map estimate. If you do not know the full itinerary distance, request a custom quote.")}
-                        </span>
-                      </label>
-                      <label className="block text-sm">
-                        <span className="eyebrow">{t("Contracted rental duration (hours)")}</span>
-                        <input
-                          className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                          type="number"
-                          min="4"
-                          max="9999999.99"
-                          step="0.25"
-                          inputMode="decimal"
-                          value={rentalDurationHours}
-                          onChange={(event) => {
-                            setRentalDurationHours(event.target.value);
-                            invalidateQuote();
-                          }}
-                          aria-describedby="local-rental-duration-help"
-                        />
-                        <span
-                          id="local-rental-duration-help"
-                          className="mt-2 block text-xs leading-relaxed text-muted-foreground"
-                        >
-                          {t("Enter the booked hire duration from start to finish. The route ETA is an estimate and is never used as rental time.")}
-                        </span>
-                      </label>
-                    </div>
+                    <p className="border border-border p-3 text-xs leading-relaxed text-muted-foreground">
+                      {t("The server uses its verified one-way route distance and estimated drive time to choose the package and calculate any excess. The displayed route estimate is not supplied by your browser to the fare calculation.")}
+                    </p>
                   </div>
                 ) : tripType === "airport_transfer" ? (
-                  <label className="block max-w-sm text-sm">
-                    <span className="eyebrow">{t("Planned airport-transfer hire duration (hours)")}</span>
-                    <input
-                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                      type="number"
-                      min="0.01"
-                      max="9999999.99"
-                      step="0.25"
-                      inputMode="decimal"
-                      value={rentalDurationHours}
-                      onChange={(event) => {
-                        setRentalDurationHours(event.target.value);
-                        invalidateQuote();
-                      }}
-                      aria-describedby="airport-rental-duration-help"
-                    />
-                    <span
-                      id="airport-rental-duration-help"
-                      className="mt-2 block text-xs leading-relaxed text-muted-foreground"
-                    >
-                      {t("Required to calculate any approved extra-hour charge. The map ETA is informational and is not billed. Ask DC Cabs for a custom quote if this duration is not confirmed.")}
-                    </span>
-                  </label>
+                  <p className="border border-border p-3 text-xs leading-relaxed text-muted-foreground">
+                    {t("The server selects the 4-hour / 40-km or 8-hour / 80-km transfer package from the verified route, then calculates any excess distance and estimated drive time.")}
+                  </p>
                 ) : null}
 
                 {tripType !== "outstation" && !rentalInputValidation.valid ? (
@@ -1169,21 +1112,33 @@ function BookingPage() {
                 </div>
 
                 {tripType === "outstation" ? (
-                  <label className="block max-w-xs text-sm">
-                    <span className="eyebrow">{t("Trip days")}</span>
-                    <input
-                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                      type="number"
-                      min={1}
-                      max={30}
-                      required
-                      value={tripDays}
-                      onChange={(event) => {
-                        setTripDays(Math.max(1, Number(event.target.value) || 1));
-                        invalidateQuote();
-                      }}
-                    />
-                  </label>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <label className="block text-sm">
+                      <span className="eyebrow">{t("Trip days")}</span>
+                      <input
+                        className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                        type="number" min={1} max={30} required value={tripDays}
+                        onChange={(event) => {
+                          setTripDays(Math.max(1, Number(event.target.value) || 1));
+                          invalidateQuote();
+                        }}
+                      />
+                    </label>
+                    <label className="block text-sm">
+                      <span className="eyebrow">{t("Overnight halts")}</span>
+                      <input
+                        className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                        type="number" min={0} max={30} required value={nightHaltCount}
+                        onChange={(event) => {
+                          setNightHaltCount(Math.min(30, Math.max(0, Number(event.target.value) || 0)));
+                          invalidateQuote();
+                        }}
+                      />
+                      <span className="mt-2 block text-xs text-muted-foreground">
+                        {t("Enter the number of overnight stays; the rate card's night-halt charge is applied per stay.")}
+                      </span>
+                    </label>
+                  </div>
                 ) : null}
                 {pickupDate && pickupTime && selectedCity && !pickupAt ? (
                   <p role="alert" className="text-xs text-destructive">
@@ -1192,7 +1147,7 @@ function BookingPage() {
                 ) : null}
 
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  {t("The map distance and ETA are estimates, not live traffic data, and are for display only. Local pricing uses the complete rental distance and contracted hire duration entered above. Airport and outstation distance is calculated separately by the server; route ETA is never used as billable rental time or extra hours.")}
+                  {t("Map distance and drive time are estimates. The fare service independently validates the route and calculates the fare from its server-side distance and duration. No browser-provided route metrics are sent to pricing.")}
                 </p>
               </div>
 
@@ -1329,7 +1284,7 @@ function BookingPage() {
                   label={t("Vehicle")}
                   value={
                     selectedCategory
-                      ? `${t(selectedCategory.name)}${selectedCategory.models && selectedCategory.models.length > 0 ? ` (${selectedCategory.models.join(" / ")})` : ""}`
+                      ? `${t(selectedCategory.name)}${selectedVehicleModel ? ` (${selectedVehicleModel})` : ""}`
                       : t("Vehicle category")
                   }
                   onEdit={() => setStep(0)}
@@ -1358,11 +1313,11 @@ function BookingPage() {
                 />
                 {tripType === "local" ? (
                   <JourneyRow
-                    label={t("Billable rental inputs")}
+                    label={t("Route-based package inputs")}
                     value={
-                      rentalInputValidation.valid
-                        ? `${rentalDistanceKm} km ${t("planned hire")} · ${rentalDurationHours} ${t("contracted hours")}`
-                        : t("Complete full itinerary distance and contracted hire duration")
+                      routeEstimate
+                        ? `${routeEstimate.distanceKm.toFixed(1)} km · ${Math.round((trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours) * 60)} ${t("estimated minutes")}`
+                        : t("Waiting for the route estimate")
                     }
                     onEdit={() => setStep(1)}
                   />
@@ -1447,11 +1402,11 @@ function BookingPage() {
                   to="/contact"
                   search={{
                     type: "Other",
-                    ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                    ...(selectedVehicleLabel ? { vehicle: selectedVehicleLabel } : {}),
                     route: enquiryRoute,
                     date: pickupDate,
                     travelers: String(passengers),
-                    message: `Fare unavailable for ${tripTypeLabel.toLowerCase()} with ${selectedCategory?.name ?? "a vehicle"}.`,
+                    message: `Fare unavailable for ${tripTypeLabel.toLowerCase()} with ${selectedVehicleLabel || "a vehicle"}.`,
                   }}
                   className="mt-5 inline-block text-xs font-bold uppercase tracking-widest text-primary underline"
                 >
@@ -1471,20 +1426,20 @@ function BookingPage() {
                     to="/contact"
                     search={{
                       type: "Other",
-                      ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                      ...(selectedVehicleLabel ? { vehicle: selectedVehicleLabel } : {}),
                       route: enquiryRoute,
                       date: pickupDate,
                       travelers: String(passengers),
                       message:
                         selectedCategory?.pricing_type === "price_on_request"
-                          ? `Price-on-request category enquiry: ${selectedCategory.name}. Pickup time: ${pickupTime}.`
+                          ? `Price-on-request category enquiry: ${selectedVehicleLabel}. Pickup time: ${pickupTime}.`
                           : cityHasApprovedOnlineRateCard(selectedCity) &&
                               canUseOnlineCheckout(selectedCategory) &&
                               !rentalInputValidation.valid
                             ? `Local/airport rental inputs are incomplete: ${rentalInputValidation.message ?? "complete planned rental itinerary details are required"}. Route ETA and A-to-B distance are not used as local billable rental inputs.`
                             : !selectedCategory || !cityHasApprovedOnlineRateCard(selectedCity)
-                              ? `Custom quote requested for ${cityDisplayName(selectedCity ?? { name: "selected city" })}, ${selectedCategory?.name ?? "vehicle category"}. Pickup time: ${pickupTime}.`
-                              : `Pricing classification is unavailable for ${selectedCategory?.name ?? "this category"}. Pickup time: ${pickupTime}.`,
+                              ? `Custom quote requested for ${cityDisplayName(selectedCity ?? { name: "selected city" })}, ${selectedVehicleLabel || "vehicle category"}. Pickup time: ${pickupTime}.`
+                              : `Pricing classification is unavailable for ${selectedVehicleLabel || "this category"}. Pickup time: ${pickupTime}.`,
                     }}
                     className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground hover:bg-primary-tint"
                   >
@@ -1503,7 +1458,7 @@ function BookingPage() {
                         to="/contact"
                         search={{
                           type: "Other",
-                          ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                          ...(selectedVehicleLabel ? { vehicle: selectedVehicleLabel } : {}),
                           route: enquiryRoute,
                           date: pickupDate,
                           travelers: String(passengers),
@@ -1539,12 +1494,19 @@ function BookingPage() {
               </p>
               <p className="mt-2 text-sm text-muted-foreground">
                 {passengers} {passengers === 1 ? t("passenger") : t("passengers")} · {t(tripTypeLabel)} ·{" "}
-                {t(packages.local.find((option) => option.value === packageTier)?.label ?? packageTier.replaceAll("_", " "))}
+                {tripType === "airport_transfer"
+                  ? t(quote?.pricing.effectivePackageTier === "8hr_80km"
+                      ? "Airport transfer · 8 hours / 80 km"
+                      : quote?.pricing.effectivePackageTier === "4hr_40km"
+                        ? "Airport transfer · 4 hours / 40 km"
+                        : "Airport transfer · package selected from route")
+                  : tripType === "outstation"
+                    ? `${tripDays} ${t(tripDays === 1 ? "day" : "days")}`
+                    : t(packages.local.find((option) => option.value === packageTier)?.label ?? packageTier.replaceAll("_", " "))}
               </p>
               {tripType === "local" ? (
                 <p className="mt-2 text-xs text-muted-foreground">
-                  {t("Rental basis:")} {rentalDistanceKm || "—"} {t("planned km")} · {rentalDurationHours || "—"}
-                  {` ${t("contracted hours. Map route estimates do not set these values.")}`}
+                  {t("The server selects the package and calculates excess using its verified route metrics.")}
                 </p>
               ) : null}
               <div className="mt-5 border border-border px-4 py-5">
@@ -1560,15 +1522,15 @@ function BookingPage() {
               <div className="mt-5 border-t border-border pt-4">
                 <p className="eyebrow">{t("Vehicle Category")}</p>
                 <p className="mt-2 text-sm font-semibold">{selectedCategory?.name ?? "—"}</p>
-                {selectedCategory?.models && selectedCategory.models.length > 0 ? (
+                {selectedVehicleModel ? (
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {selectedCategory.models.join(" · ")}
+                    {selectedVehicleModel}
                   </p>
                 ) : null}
                 <p className="mt-2 text-xs font-bold uppercase text-primary">
                   {!canRequestOnlineFare
                     ? "Custom quotation required"
-                    : "Mumbai rate card · server-priced"}
+                    : `${selectedCity?.name ?? "City"} rate card · server-priced`}
                 </p>
               </div>
             </div>
@@ -1938,7 +1900,7 @@ function BookingPage() {
                   to="/contact"
                   search={{
                     type: "Other",
-                    ...(selectedCategory?.name ? { vehicle: selectedCategory.name } : {}),
+                    ...(selectedVehicleLabel ? { vehicle: selectedVehicleLabel } : {}),
                     route: enquiryRoute,
                     date: pickupDate,
                     travelers: String(passengers),
@@ -2091,7 +2053,7 @@ function QuotePanel({
         ))}
       </div>
       <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-        {t("Authoritative fare calculated server-side according to DC Cabs Mumbai rate card.")}
+        {t("Fare calculated by the server from the selected city's active, approved vehicle-model rate card using the pickup-to-destination route. The rate card's garage-to-garage terms may require final adjustment. Tolls, parking, permits and local garage-time surcharges are extra where applicable and are not included unless shown above.")}
       </p>
     </aside>
   );

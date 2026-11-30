@@ -48,21 +48,21 @@ describe("booking city and fare selection", () => {
     expect(filterSupportedCities(cities, "bengaluru").map((city) => city.id)).toEqual(["c3"]);
   });
 
-  it("enables online rate-card availability only for the supported Mumbai city", () => {
+  it("defers exact city and model rate availability to the server quote resolver", () => {
     expect(cityHasApprovedOnlineRateCard({ name: "Mumbai" })).toBe(true);
-    expect(cityHasApprovedOnlineRateCard({ name: "Delhi" })).toBe(false);
-    expect(categoryFareAvailability({ name: "Mumbai" }, fixedCategory)).toContain(
-      "Mumbai rate card",
+    expect(cityHasApprovedOnlineRateCard({ name: "Delhi" })).toBe(true);
+    expect(categoryFareAvailability({ name: "Mumbai" }, fixedCategory)).toBe(
+      "Server rate card · final fare after journey details",
     );
-    expect(categoryFareAvailability({ name: "Delhi" }, fixedCategory)).toContain(
-      "Custom quotation",
+    expect(categoryFareAvailability({ name: "Delhi" }, fixedCategory)).toBe(
+      "Server rate card · final fare after journey details",
     );
   });
 
   it("does not infer fare availability from a category name for unclassified pricing", () => {
     const unclassified = { ...fixedCategory, name: "Sedan", pricing_type: "unclassified" as const };
     expect(categoryFareAvailability({ name: "Mumbai" }, unclassified)).toBe(
-      "Classification pending",
+      "Rate availability checked after journey details",
     );
   });
 

@@ -58,7 +58,7 @@ function Home() {
             <p className="eyebrow mb-8 flex items-center gap-3 text-foreground/80">
               <span className="h-px w-8 bg-primary" /> {copy.eyebrow}
             </p>
-            <h1 className="font-display text-[clamp(3.2rem,11vw,10rem)] font-extrabold uppercase">
+            <h1 className="font-display text-[clamp(2.2rem,10vw,10rem)] font-extrabold uppercase">
               {copy.from}
               <br />
               <span className="text-foreground/40">{copy.to}</span>

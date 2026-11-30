@@ -31,10 +31,10 @@ const QuoteRequestSchema = z
     destinationAddress: z.string().trim().min(1).max(500),
     pickupAt: z.string().datetime({ offset: true }),
     vehicleCategoryId: uuid,
+    vehicleModel: z.string().trim().min(1).max(120),
     passengerCount: z.number().int().min(1).max(50),
     tripDays: z.number().int().min(1).max(30).default(1),
-    rentalDistanceKm: z.number().finite().positive().max(9_999_999.99).optional(),
-    rentalDurationHours: z.number().finite().positive().max(9_999_999.99).optional(),
+    nightHaltCount: z.number().int().min(0).max(30).default(0),
   })
   .strict()
   .superRefine((value, ctx) => {
@@ -52,41 +52,11 @@ const QuoteRequestSchema = z
         message: "Package tier does not match trip type",
       });
     }
-    if (value.tripType === "local") {
-      if (value.rentalDistanceKm === undefined) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["rentalDistanceKm"],
-          message: "Complete planned rental itinerary distance is required for local pricing",
-        });
-      }
-      if (value.rentalDurationHours === undefined || value.rentalDurationHours < 4) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["rentalDurationHours"],
-          message: "Contracted local rental duration must be at least four hours",
-        });
-      }
-    } else if (value.tripType === "airport_transfer") {
-      if (value.rentalDistanceKm !== undefined) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["rentalDistanceKm"],
-          message: "Airport transfer distance is calculated from the server route",
-        });
-      }
-      if (value.rentalDurationHours === undefined) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["rentalDurationHours"],
-          message: "Planned airport-transfer hire duration is required for extra-hour pricing",
-        });
-      }
-    } else if (value.rentalDistanceKm !== undefined || value.rentalDurationHours !== undefined) {
+    if (value.tripType !== "outstation" && value.nightHaltCount !== 0) {
       ctx.addIssue({
         code: "custom",
-        path: ["rentalDistanceKm"],
-        message: "Rental inputs are not part of this trip type's pricing contract",
+        path: ["nightHaltCount"],
+        message: "Night halts are only part of outstation requests",
       });
     }
     const pickupAt = Date.parse(value.pickupAt);
@@ -611,16 +581,24 @@ export async function handleCatalog(
       if (!cityId) return error("invalid_request", "A valid city_id is required.", 400);
       if (!(await activeParent(database, "cities", cityId)))
         return error("invalid_location", "The selected city is unavailable.", 404);
+      const pickupAt = params.get("pickup_at");
+      if (pickupAt && !Number.isFinite(Date.parse(pickupAt))) {
+        return error("invalid_request", "pickup_at must be a valid date.", 400);
+      }
       const { data, error: dbError } = await database
-        .from("vehicle_categories")
+        .from("city_vehicle_categories")
         .select(
-          "id,code,name,passenger_capacity,luggage_capacity,models,pricing_type,display_order",
+          "vehicle_categories!inner(id,code,name,passenger_capacity,luggage_capacity,models,pricing_type,display_order,is_active),valid_from,valid_until",
         )
-        .eq("is_active", true)
-        .order("display_order");
+        .eq("city_id", cityId)
+        .eq("is_available", true)
+        .eq("vehicle_categories.is_active", true)
+        .or("valid_from.is.null,valid_from.lte." + (pickupAt ?? new Date().toISOString()))
+        .or("valid_until.is.null,valid_until.gt." + (pickupAt ?? new Date().toISOString()))
+        .order("display_order", { referencedTable: "vehicle_categories" });
       if (dbError) throw dbError;
       return json({
-        data: (data ?? []).map((category) => ({ vehicle_categories: category })),
+        data: (data ?? []).map((entry) => ({ vehicle_categories: entry.vehicle_categories })),
       });
     }
 
@@ -695,7 +673,7 @@ export async function handleCreateQuote(
         );
       }
     }
-    if (!route && input.tripType !== "local") {
+    if (!route) {
       return error(
         "online_pricing_unavailable",
         "A validated server route is unavailable for this fare type. No quote was created.",
@@ -706,21 +684,7 @@ export async function handleCreateQuote(
       ? calculateTrafficAwareDuration(route.distanceKm, route.durationHours, input.pickupAt)
           .trafficDurationHours
       : null;
-    const legacyQuote = () =>
-      database.rpc("create_booking_quote", {
-        p_trip_type: input.tripType,
-        p_package_tier: input.packageTier,
-        p_origin_location_id: input.originLocationId!,
-        p_destination_city_id: input.destinationCityId ?? null,
-        p_destination_location_id: input.destinationLocationId!,
-        p_pickup_at: input.pickupAt,
-        p_vehicle_category_id: input.vehicleCategoryId,
-        p_passenger_count: input.passengerCount,
-        p_trip_days: input.tripDays,
-        p_estimated_distance_km: null,
-        p_estimated_duration_hours: null,
-      });
-    let { data, error: dbError } = await database.rpc("create_booking_quote_from_addresses", {
+    const { data, error: dbError } = await database.rpc("create_booking_quote_from_addresses", {
       p_trip_type: input.tripType,
       p_package_tier: input.packageTier,
       p_origin_city_id: input.originCityId,
@@ -731,27 +695,19 @@ export async function handleCreateQuote(
       p_destination_address: input.destinationAddress,
       p_pickup_at: input.pickupAt,
       p_vehicle_category_id: input.vehicleCategoryId,
+      p_vehicle_model: input.vehicleModel,
       p_passenger_count: input.passengerCount,
       p_trip_days: input.tripDays,
-      p_route_distance_km: route?.distanceKm ?? null,
+      p_route_distance_km: route.distanceKm,
       p_route_estimated_duration_hours: serverEtaHours,
-      p_rental_distance_km: input.rentalDistanceKm ?? null,
-      p_rental_duration_hours: input.rentalDurationHours ?? null,
+      p_rental_distance_km: route.distanceKm,
+      p_rental_duration_hours: serverEtaHours,
+      p_night_halt_count: input.nightHaltCount,
     });
-    if (
-      dbError &&
-      missingAddressQuoteRpc(dbError) &&
-      input.tripType !== "local" &&
-      input.originLocationId &&
-      input.destinationLocationId
-    ) {
-      const legacy = await legacyQuote();
-      data = legacy.data;
-      dbError = legacy.error;
-    } else if (dbError && missingAddressQuoteRpc(dbError)) {
+    if (dbError && missingAddressQuoteRpc(dbError)) {
       return error(
         "online_pricing_unavailable",
-        "Custom-address pricing is not available until the booking database update is installed.",
+        "The model-specific rate service is not available yet. No quote was created.",
         503,
       );
     }
@@ -782,16 +738,12 @@ export async function handleCreateQuote(
         },
         DISTANCE_REQUIRED: {
           code: "online_pricing_unavailable",
-          message:
-            input.tripType === "local"
-              ? "Local pricing needs the complete rental itinerary distance. Route distance from pickup to drop-off is not used as the rental distance."
-              : "Online pricing needs a validated route distance that is not available for this request.",
+          message: "Online pricing needs a validated server-side route distance that is unavailable for this request.",
           status: 422,
         },
         DURATION_REQUIRED: {
           code: "online_pricing_unavailable",
-          message:
-            "This fare requires contracted or actual rental hours. Estimated driving time is not used as billable rental hours.",
+          message: "Online pricing needs a validated server-side route duration that is unavailable for this request.",
           status: 422,
         },
       };

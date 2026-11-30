@@ -6,7 +6,7 @@ import { Reveal } from "./Reveal";
 import { useSiteLanguage } from "@/lib/site-language";
 
 const base =
-  "group inline-flex min-h-12 items-center justify-center gap-3 px-6 text-[0.75rem] font-semibold uppercase tracking-[0.2em] transition-all duration-300";
+  "group inline-flex min-h-12 max-w-full flex-wrap items-center justify-center gap-2 px-4 py-3 text-center text-[0.75rem] font-semibold uppercase leading-relaxed tracking-[0.16em] transition-all duration-300 sm:gap-3 sm:px-6 sm:tracking-[0.2em]";
 export const btn = {
   primary: cn(base, "bg-primary text-primary-foreground hover:bg-foreground hover:text-background"),
   outline: cn(
@@ -75,7 +75,7 @@ export function SectionHeading({
           {t(eyebrow)}
         </p>
       )}
-      <h2 className="font-display text-4xl font-bold uppercase sm:text-6xl lg:text-7xl">{typeof title === "string" ? t(title) : title}</h2>
+      <h2 className="font-display text-[clamp(2rem,8vw,2.5rem)] font-bold uppercase sm:text-6xl lg:text-7xl">{typeof title === "string" ? t(title) : title}</h2>
       {intro && (
         <p className="mt-8 max-w-2xl text-lg leading-relaxed text-muted-foreground">{typeof intro === "string" ? t(intro) : intro}</p>
       )}
@@ -112,7 +112,7 @@ export function PageHero({
             <span className="h-px w-8 bg-primary" />
             {t(eyebrow)}
           </p>
-          <h1 className="font-display max-w-5xl text-5xl font-bold uppercase sm:text-7xl lg:text-8xl">
+          <h1 className="font-display max-w-5xl text-[clamp(2.25rem,9vw,3.5rem)] font-bold uppercase sm:text-7xl lg:text-8xl">
           {typeof title === "string" ? t(title) : title}
           </h1>
         <p className="mt-8 max-w-xl text-lg leading-relaxed text-foreground/75">{t(intro)}</p>
@@ -140,7 +140,7 @@ export function ClosingCTA({
     <section className="border-t border-border bg-charcoal py-24 md:py-36">
       <div className="container-x grid gap-12 md:grid-cols-[1.4fr_1fr] md:items-end">
         <Reveal>
-          <h2 className="font-display text-5xl font-bold uppercase sm:text-7xl">{typeof displayTitle === "string" ? t(displayTitle) : displayTitle}</h2>
+          <h2 className="font-display text-[clamp(2.25rem,9vw,3.5rem)] font-bold uppercase sm:text-7xl">{typeof displayTitle === "string" ? t(displayTitle) : displayTitle}</h2>
         </Reveal>
         <Reveal delay={150}>
           <p className="text-lg leading-relaxed text-muted-foreground">{t(body)}</p>

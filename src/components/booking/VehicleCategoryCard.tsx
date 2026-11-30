@@ -16,8 +16,6 @@ export function VehicleCategoryCard({
   fareAvailability?: string;
 }) {
   const { t } = useSiteLanguage();
-  const isPriceOnRequest = category.pricing_type === "price_on_request";
-  const isFixedPrice = category.pricing_type === "fixed";
 
   return (
     <button
@@ -36,11 +34,6 @@ export function VehicleCategoryCard({
           loading="lazy"
         />
         <span className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent" />
-        {isPriceOnRequest ? (
-          <span className="absolute top-3 left-3 border border-primary/60 bg-background/90 px-2 py-1 text-[10px] font-bold uppercase tracking-wider text-primary">
-            {t("Price on Request")}
-          </span>
-        ) : null}
         <span
           className="absolute right-3 top-3 grid size-8 place-items-center border border-hairline bg-background"
           aria-hidden="true"
@@ -61,7 +54,8 @@ export function VehicleCategoryCard({
         ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <Users className="size-4" /> {t("Up to")} {category.passenger_capacity} {t("passengers")}
+            <Users className="size-4" />{" "}
+            {t("Up to")} {category.passenger_capacity} {t("passengers")}
           </span>
           {category.luggage_capacity !== null ? (
             <span className="inline-flex items-center gap-1">
@@ -71,15 +65,10 @@ export function VehicleCategoryCard({
         </div>
         <div className="mt-auto flex items-center justify-between gap-3 border-t border-border/70 pt-4">
           <span className="min-w-0 truncate text-[11px] font-medium text-foreground/75">
-            {fareAvailability ??
-              (isPriceOnRequest
-                ? t("Custom quotation")
-                : isFixedPrice
-                  ? t("Fixed pricing category")
-                  : t("Pricing classification pending"))}
+            {fareAvailability ?? t("Exact model rate checked after journey details")}
           </span>
           <span className="shrink-0 text-xs font-semibold text-primary">
-            {selected ? t("Selected") : isPriceOnRequest ? t("Request quote") : t("Choose vehicle")}
+            {selected ? t("Selected") : t("Choose vehicle")}
           </span>
         </div>
         {disabled ? (

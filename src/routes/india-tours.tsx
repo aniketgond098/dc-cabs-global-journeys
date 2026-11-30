@@ -37,10 +37,10 @@ function Tours() {
                 <div className="absolute inset-0 flex items-center justify-center bg-charcoal p-8"><div className="w-full max-w-md"><IndiaNetwork /></div></div>
               )}
             </div>
-            <div className="flex items-center px-5 py-16 md:px-16 lg:px-24">
+            <div className="flex min-w-0 items-center px-4 py-12 sm:px-5 sm:py-16 md:px-16 lg:px-24">
               <Reveal>
                 <p className="eyebrow">{t("Experience")} 0{i + 1}</p>
-                <h2 className="font-display mt-6 text-5xl font-bold uppercase md:text-7xl">{t(tour.title)}</h2>
+                <h2 className="font-display mt-6 text-[clamp(2rem,8vw,3rem)] font-bold uppercase md:text-7xl">{t(tour.title)}</h2>
                 <p className="mt-6 max-w-md text-lg leading-relaxed text-muted-foreground">{t(tour.body)}</p>
                 <CTALink to="/contact" search={{ type: "India Tour Package" }} variant="ghost" className="mt-8">Design this journey</CTALink>
               </Reveal>

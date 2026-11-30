@@ -36,17 +36,21 @@ export function filterSupportedCities(cities: SupportedCity[], query: string): S
 }
 
 export function cityHasApprovedOnlineRateCard(city: Pick<SupportedCity, "name"> | undefined) {
-  return city?.name.trim().toLocaleLowerCase("en") === "mumbai";
+  // The selected city is only a prerequisite; the server determines whether
+  // an approved rate exists for its exact model, trip type and package.
+  return Boolean(city);
 }
 
 export function categoryFareAvailability(
   city: Pick<SupportedCity, "name"> | undefined,
   category: Category,
 ): string {
-  if (category.pricing_type === "price_on_request") return "Custom quotation";
-  if (category.pricing_type === "unclassified") return "Classification pending";
-  if (!cityHasApprovedOnlineRateCard(city)) return "Custom quotation · rates not configured";
-  return "Mumbai rate card · final fare after journey details";
+  if (!city) return "Select a city to check rate availability";
+  return category.pricing_type === "price_on_request"
+    ? "Model-specific rate checked after journey details"
+    : category.pricing_type === "unclassified"
+      ? "Rate availability checked after journey details"
+      : "Server rate card · final fare after journey details";
 }
 
 export function canContinueRideSelection(input: {

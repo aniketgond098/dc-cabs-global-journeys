@@ -68,9 +68,9 @@ const quotePayload = {
   destinationLocationId: "00000000-0000-4000-8000-000000000005",
   pickupAt: upcomingMiddayIstPickupAt(),
   vehicleCategoryId: "00000000-0000-4000-8000-000000000002",
+  vehicleModel: "Maruti Dzire",
   passengerCount: 2,
-  rentalDistanceKm: 50,
-  rentalDurationHours: 5,
+  nightHaltCount: 0,
 };
 
 const bookingPayload = {
@@ -158,16 +158,18 @@ describe("catalog endpoints", () => {
     const { database, calls } = makeDatabase({
       tableResults: {
         cities: { data: { id: cityId }, error: null },
-        vehicle_categories: {
+        city_vehicle_categories: {
           data: [
             {
-              id: "00000000-0000-4000-8000-000000000002",
-              code: "MUMBAI_LUXURY_VAN",
-              name: "Luxury Van",
-              passenger_capacity: 7,
-              luggage_capacity: 6,
-              models: ["Mercedes GLE 350", "Toyota Vellfire", "Mercedes V-Class"],
-              pricing_type: "unclassified",
+              vehicle_categories: {
+                id: "00000000-0000-4000-8000-000000000002",
+                code: "MUMBAI_LUXURY_VAN",
+                name: "Luxury Van",
+                passenger_capacity: 7,
+                luggage_capacity: 6,
+                models: ["Mercedes GLE 350", "Toyota Vellfire", "Mercedes V-Class"],
+                pricing_type: "unclassified",
+              },
             },
           ],
           error: null,
@@ -193,7 +195,7 @@ describe("catalog endpoints", () => {
         },
       ],
     });
-    const vehicleQuery = calls.find((call) => call.from === "vehicle_categories");
+    const vehicleQuery = calls.find((call) => call.from === "city_vehicle_categories");
     const includesPricingType = vehicleQuery?.operations.some(
       (operation) =>
         Array.isArray(operation) &&
@@ -203,9 +205,12 @@ describe("catalog endpoints", () => {
         operation[1].includes("models"),
     );
     expect(includesPricingType).toBe(true);
-    expect(vehicleQuery?.operations).toContainEqual(["eq", "is_active", true]);
-    expect(vehicleQuery?.operations).toContainEqual(["order", "display_order"]);
-    expect(calls.some((call) => call.from === "city_vehicle_categories")).toBe(false);
+    expect(vehicleQuery?.operations).toContainEqual(["eq", "vehicle_categories.is_active", true]);
+    expect(vehicleQuery?.operations).toContainEqual([
+      "order",
+      "display_order",
+      { referencedTable: "vehicle_categories" },
+    ]);
   });
 
   it("returns the same active vehicle catalog for every active city", async () => {
@@ -226,7 +231,10 @@ describe("catalog endpoints", () => {
     const { database } = makeDatabase({
       tableResults: {
         cities: { data: { id: mumbaiId }, error: null },
-        vehicle_categories: { data: categories, error: null },
+        city_vehicle_categories: {
+          data: categories.map((vehicle_categories) => ({ vehicle_categories })),
+          error: null,
+        },
       },
     });
     const loadForCity = async (cityId: string) => {
@@ -445,13 +453,14 @@ describe("quote endpoint", () => {
     });
     expect(rpcCalls[0]?.name).toBe("create_booking_quote_from_addresses");
     expect(rpcCalls[0]?.args).not.toHaveProperty("p_total_amount");
-    expect(rpcCalls[0]?.args).toMatchObject({
+      expect(rpcCalls[0]?.args).toMatchObject({
       p_origin_city_id: quotePayload.originCityId,
       p_origin_address: quotePayload.originAddress,
       p_route_distance_km: 12.4,
       p_route_estimated_duration_hours: 0.81,
-      p_rental_distance_km: 50,
-      p_rental_duration_hours: 5,
+      p_vehicle_model: quotePayload.vehicleModel,
+      p_rental_distance_km: 12.4,
+      p_rental_duration_hours: 0.81,
     });
 
     const manipulated = await handleCreateQuote(
@@ -483,7 +492,7 @@ describe("quote endpoint", () => {
     expect(rpcCalls).toHaveLength(1);
   });
 
-  it("rejects incomplete local rental inputs before route lookup or quote creation", async () => {
+  it("rejects browser supplied rental metrics instead of trusting them for local pricing", async () => {
     const resolver = vi.fn();
     const { database, calls, rpcCalls } = makeDatabase();
     const response = await handleCreateQuote(
@@ -492,8 +501,8 @@ describe("quote endpoint", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           ...quotePayload,
-          rentalDistanceKm: undefined,
-          rentalDurationHours: undefined,
+          rentalDistanceKm: 50,
+          rentalDurationHours: 5,
         }),
       }),
       database,
@@ -506,15 +515,13 @@ describe("quote endpoint", () => {
     expect(calls.some((call) => call.from === "quotes")).toBe(false);
   });
 
-  it("rejects airport fare requests without declared hire duration instead of billing route ETA", async () => {
-    const resolver = vi.fn();
-    const { database, rpcCalls } = makeDatabase();
+  it("prices airport requests from the server route without requiring browser duration", async () => {
+    const resolver = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 0.6 });
+    const { database, rpcCalls } = makeDatabase({
+      rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
+    });
     const airportRequest = {
-      ...Object.fromEntries(
-        Object.entries(quotePayload).filter(
-          ([key]) => key !== "rentalDistanceKm" && key !== "rentalDurationHours",
-        ),
-      ),
+      ...quotePayload,
       tripType: "airport_transfer",
       packageTier: "airport_transfer",
     };
@@ -527,12 +534,17 @@ describe("quote endpoint", () => {
       database,
       resolver,
     );
-    expect(response.status).toBe(400);
-    expect(resolver).not.toHaveBeenCalled();
-    expect(rpcCalls).toHaveLength(0);
+    expect(response.status).toBe(422);
+    expect(resolver).toHaveBeenCalledOnce();
+    expect(rpcCalls[0]?.args).toMatchObject({
+      p_route_distance_km: 12.4,
+      p_route_estimated_duration_hours: 0.81,
+      p_rental_distance_km: 12.4,
+      p_rental_duration_hours: 0.81,
+    });
   });
 
-  it("keeps billable local rental values independent from changing traffic ETA", async () => {
+  it("uses only server-computed route distance and ETA for fare inputs", async () => {
     const routeA = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 0.3 });
     const routeB = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 6.5 });
     const { database, rpcCalls } = makeDatabase({
@@ -543,7 +555,7 @@ describe("quote endpoint", () => {
         new Request("https://site.test/api/v1/quotes", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ ...quotePayload, rentalDistanceKm: 90, rentalDurationHours: 8.5 }),
+          body: JSON.stringify(quotePayload),
         }),
         database,
         resolver,
@@ -553,23 +565,26 @@ describe("quote endpoint", () => {
 
     expect(rpcCalls[0]?.args).toMatchObject({
       p_route_distance_km: 12.4,
-      p_rental_distance_km: 90,
-      p_rental_duration_hours: 8.5,
+      p_rental_distance_km: 12.4,
+      p_rental_duration_hours: 0.52,
     });
     expect(rpcCalls[1]?.args).toMatchObject({
       p_route_distance_km: 12.4,
       p_route_estimated_duration_hours: expect.any(Number),
-      p_rental_distance_km: 90,
-      p_rental_duration_hours: 8.5,
+      p_rental_distance_km: 12.4,
+      p_rental_duration_hours: expect.any(Number),
     });
     expect(rpcCalls[0]?.args["p_rental_distance_km"]).toBe(
       rpcCalls[1]?.args["p_rental_distance_km"],
     );
-    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).toBe(
+    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).not.toBe(
       rpcCalls[1]?.args["p_rental_duration_hours"],
     );
     expect(rpcCalls[0]?.args["p_route_estimated_duration_hours"]).not.toBe(
       rpcCalls[1]?.args["p_route_estimated_duration_hours"],
+    );
+    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).not.toBe(
+      rpcCalls[1]?.args["p_rental_duration_hours"],
     );
   });
 
@@ -651,7 +666,7 @@ describe("quote endpoint", () => {
     expect(calls.some((call) => call.from === "quotes")).toBe(false);
   });
 
-  it("does not fall back to the legacy route-based RPC for local rental pricing", async () => {
+  it("does not fall back to the legacy route-based RPC when model pricing is unavailable", async () => {
     const { database, rpcCalls } = makeDatabase({
       rpc: async (name) =>
         name === "create_booking_quote_from_addresses"
@@ -677,12 +692,12 @@ describe("quote endpoint", () => {
     expect(response.status).toBe(503);
     expect(rpcCalls.map((call) => call.name)).toEqual(["create_booking_quote_from_addresses"]);
     expect(rpcCalls[0]?.args).toMatchObject({
-      p_rental_distance_km: 50,
-      p_rental_duration_hours: 5,
+      p_rental_distance_km: 12.4,
+      p_rental_duration_hours: 0.81,
     });
   });
 
-  it("allows catalog-backed local pricing when only the optional route estimate is unavailable", async () => {
+  it("does not create a quote when the server route estimate is unavailable", async () => {
     const resolver = vi.fn().mockRejectedValue(new Error("route preview unavailable"));
     const { database, rpcCalls } = makeDatabase({
       rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
@@ -697,27 +712,18 @@ describe("quote endpoint", () => {
       resolver,
     );
     expect(response.status).toBe(422);
-    expect(rpcCalls[0]?.args).toMatchObject({
-      p_route_distance_km: null,
-      p_route_estimated_duration_hours: null,
-      p_rental_distance_km: 50,
-      p_rental_duration_hours: 5,
-    });
+    expect(rpcCalls).toHaveLength(0);
   });
 
-  it("uses declared airport hire duration, never server route ETA, for extra-hour input", async () => {
+  it("uses server route ETA as the airport transfer duration input", async () => {
+    const resolver = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 0.6 });
     const { database, rpcCalls } = makeDatabase({
       rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
     });
     const airportRequest = {
-      ...Object.fromEntries(
-        Object.entries(quotePayload).filter(
-          ([key]) => key !== "rentalDistanceKm" && key !== "rentalDurationHours",
-        ),
-      ),
+      ...quotePayload,
       tripType: "airport_transfer",
       packageTier: "airport_transfer",
-      rentalDurationHours: 2.5,
     };
     const response = await handleCreateQuote(
       new Request("https://site.test/api/v1/quotes", {
@@ -726,13 +732,13 @@ describe("quote endpoint", () => {
         body: JSON.stringify(airportRequest),
       }),
       database,
-      routeResolver,
+      resolver,
     );
     expect(response.status).toBe(422);
     expect(rpcCalls[0]?.args).toMatchObject({
       p_route_estimated_duration_hours: 0.81,
-      p_rental_duration_hours: 2.5,
-      p_rental_distance_km: null,
+      p_rental_duration_hours: 0.81,
+      p_rental_distance_km: 12.4,
     });
   });
 

@@ -32,7 +32,7 @@ function FleetPage() {
               </Reveal>
               <Reveal delay={150}>
                 <p className="eyebrow">{t("Category")} 0{i + 1}</p>
-                <h2 className="font-display mt-4 text-5xl font-bold uppercase md:text-6xl">{t(c.name)}</h2>
+                <h2 className="font-display mt-4 text-[clamp(2rem,8vw,3rem)] font-bold uppercase md:text-6xl">{t(c.name)}</h2>
                 <ul className="mt-8 border-t border-border">
                   {c.models.map((m) => (
                     <li key={m} className="border-b border-border py-3 text-lg">{m}</li>

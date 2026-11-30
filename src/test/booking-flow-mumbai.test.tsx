@@ -98,14 +98,14 @@ const MUMBAI_VEHICLE_CATEGORIES: Category[] = [
 ];
 
 describe("VehicleCategoryCard with Mumbai categories", () => {
-  it("renders Sedan with models and fixed pricing classification", () => {
+  it("shows that the exact model rate is checked after journey details", () => {
     const sedan = MUMBAI_VEHICLE_CATEGORIES[0]!;
     render(<VehicleCategoryCard category={sedan} selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText("Sedan")).toBeDefined();
     expect(screen.getByText("Maruti Dzire · Alma")).toBeDefined();
     expect(screen.getByText(/Up to 4 passengers/)).toBeDefined();
-    expect(screen.getByText("Fixed pricing category")).toBeDefined();
+    expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
   });
 
   it("disables a catalog category when its verified capacity cannot fit the selected group", () => {
@@ -125,19 +125,18 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it("renders Luxury Van with models and Price on Request badges", () => {
+  it("renders Luxury Van with models without treating category labels as rate authority", () => {
     const luxuryVan = MUMBAI_VEHICLE_CATEGORIES[7]!;
     render(<VehicleCategoryCard category={luxuryVan} selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText("Luxury Van")).toBeDefined();
     expect(screen.getByText("Mercedes GLE 350 · Toyota Vellfire · Mercedes V-Class")).toBeDefined();
     expect(screen.getByText(/Up to 7 passengers/)).toBeDefined();
-    expect(screen.getByText("Price on Request")).toBeDefined();
-    expect(screen.getByText("Custom quotation")).toBeDefined();
-    expect(screen.getByText("Request quote")).toBeDefined();
+    expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
+    expect(screen.queryByText("Price on Request")).toBeNull();
   });
 
-  it("renders Group / Coach with models and Price on Request badges", () => {
+  it("renders Group / Coach without inferring rate availability from category labels", () => {
     const coach = MUMBAI_VEHICLE_CATEGORIES[8]!;
     render(<VehicleCategoryCard category={coach} selected={false} onSelect={() => {}} />);
 
@@ -148,7 +147,8 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
       ),
     ).toBeDefined();
     expect(screen.getByText(/Up to 45 passengers/)).toBeDefined();
-    expect(screen.getByText("Price on Request")).toBeDefined();
+    expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
+    expect(screen.queryByText("Price on Request")).toBeNull();
   });
 
   it("provides distinct non-repetitive vehicle images for all 9 Mumbai categories", async () => {
@@ -166,14 +166,14 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     expect(uniqueImages.size).toBe(9);
   });
 
-  it("allows online checkout only when the catalog explicitly marks fixed pricing", () => {
+  it("allows a quote attempt for a selected category while the server checks exact model pricing", () => {
     expect(canUseOnlineCheckout(MUMBAI_VEHICLE_CATEGORIES[0])).toBe(true);
-    expect(canUseOnlineCheckout(MUMBAI_VEHICLE_CATEGORIES[7])).toBe(false);
-    expect(canUseOnlineCheckout({ pricing_type: "unclassified" })).toBe(false);
+    expect(canUseOnlineCheckout(MUMBAI_VEHICLE_CATEGORIES[7])).toBe(true);
+    expect(canUseOnlineCheckout({ pricing_type: "unclassified" })).toBe(true);
     expect(canUseOnlineCheckout(undefined)).toBe(false);
   });
 
-  it("labels an unclassified category without inferring pricing from its name or image", () => {
+  it("does not infer a custom-quote status from an unclassified category label", () => {
     const unclassified: Category = {
       id: "pending",
       code: "MUMBAI_LUXURY_SEDAN",
@@ -185,8 +185,8 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     };
     render(<VehicleCategoryCard category={unclassified} selected={false} onSelect={() => {}} />);
 
-    expect(screen.getByText("Pricing classification pending")).toBeDefined();
+    expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
     expect(screen.queryByText("Price on Request")).toBeNull();
-    expect(screen.queryByText("Fixed pricing category")).toBeNull();
+    expect(screen.queryByText("Pricing classification pending")).toBeNull();
   });
 });

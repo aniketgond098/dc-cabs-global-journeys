@@ -83,11 +83,11 @@ describe("customer booking workflow", () => {
       fireEvent.change(screen.getByLabelText(/Pickup time/), { target: { value: "12:00" } });
       fireEvent.click(await screen.findByRole("button", { name: "Continue to fare" }));
 
-      expect(await screen.findByText("No action sent")).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Request your fare" })).toBeInTheDocument();
       expect(
         screen.getByText(/Local preview: no fare, enquiry, booking or payment request was sent/i),
       ).toBeInTheDocument();
-      expect(screen.queryByRole("link", { name: /Request custom quote from DC Cabs/i })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Request fare" })).toBeNull();
       expect(networkFetch).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();

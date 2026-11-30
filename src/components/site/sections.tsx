@@ -30,20 +30,21 @@ export function StatsSection() {
   const { ref, inView } = useInView<HTMLDivElement>(0.3);
   return (
     <section className="border-y border-border bg-background">
-      <div ref={ref} className="container-x grid grid-cols-2 lg:grid-cols-4">
+      <div ref={ref} className="container-x grid grid-cols-1 min-[400px]:grid-cols-2 lg:grid-cols-4">
         {stats.map((s, i) => (
           <div
             key={s.label}
             className={cn(
-              "reveal border-border py-10 md:py-14",
+              "reveal min-w-0 border-border py-8 md:py-14",
               inView && "is-visible",
-              i % 2 === 1 && "border-l pl-6 md:pl-10",
+              i % 2 === 1 && "min-[400px]:border-l min-[400px]:pl-6 md:pl-10",
               i >= 2 && "border-t lg:border-t-0",
               i === 2 && "lg:border-l lg:pl-10",
+              i > 0 && "max-[399px]:border-t",
             )}
             style={{ transitionDelay: `${i * 120}ms` }}
           >
-            <p className="font-display text-4xl font-bold uppercase sm:text-6xl">
+            <p className="font-display text-[clamp(1.5rem,8vw,2.25rem)] font-bold uppercase sm:text-6xl">
               {"value" in s && s.value ? (
                 <>
                   <Counter to={s.value} run={inView} />
@@ -53,7 +54,7 @@ export function StatsSection() {
                 t(s.text ?? "")
               )}
             </p>
-            <p className="eyebrow mt-4">{t(s.label)}</p>
+            <p className="eyebrow mt-3 break-words text-[0.62rem] leading-relaxed tracking-[0.14em] min-[400px]:text-xs min-[400px]:tracking-[0.2em] sm:mt-4">{t(s.label)}</p>
           </div>
         ))}
       </div>
@@ -74,10 +75,10 @@ export function ServiceList({ items = services }: { items?: { title: string; bod
               search={{ type: s.title } as never}
               onMouseEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
-              className="group grid grid-cols-[2.5rem_1fr_auto] items-start gap-4 border-b border-border py-7 md:py-8"
+              className="group grid min-w-0 grid-cols-[2rem_minmax(0,1fr)_auto] items-start gap-3 border-b border-border py-7 md:grid-cols-[2.5rem_minmax(0,1fr)_auto] md:gap-4 md:py-8"
             >
               <span className="pt-2 text-xs font-semibold tabular-nums text-muted-foreground">0{i + 1}</span>
-              <span>
+              <span className="min-w-0">
                 <span className={cn("font-display block text-2xl font-bold uppercase transition-colors duration-300 md:text-4xl", active === i ? "text-foreground" : "text-foreground/45")}>
                   {t(s.title)}
                 </span>
