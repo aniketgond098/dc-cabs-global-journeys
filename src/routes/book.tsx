@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { FareCurrencyBreakdown } from "@/components/booking/FareCurrencyBreakdown";
 import { BookingRouteMap, type RouteEstimate } from "@/components/booking/BookingRouteMap";
 import { calculateTrafficAwareDuration } from "@/lib/map/routing";
 import { BookingProgress } from "@/components/booking/BookingProgress";
@@ -73,43 +74,6 @@ function todayDate(timeZone?: string) {
   const date = new Date();
   const offset = date.getTimezoneOffset();
   return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 10);
-}
-
-function money(value: unknown, currency: string, locale = "en-IN") {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
-}
-
-function titleForComponent(value: string) {
-  switch (value) {
-    case "baseFare":
-      return "Base Fare";
-    case "extraDistance":
-      return "Extra Kilometres";
-    case "distanceFare":
-      return "One-way Distance Fare";
-    case "extraDuration":
-      return "Extra Hours";
-    case "driverAllowance":
-      return "Driver Allowance";
-    case "nightHalt":
-      return "Night Halt";
-    case "nightSurcharge":
-      return "Night Charge (10 PM – 6 AM)";
-    case "airportCharge":
-      return "Airport Entry / Parking";
-    case "tolls":
-      return "Tolls";
-    case "subtotal":
-      return "Subtotal";
-    case "tax":
-      return "GST (5%)";
-    case "total":
-      return "Total Authoritative Fare";
-    default:
-      return value.replace(/([A-Z])/g, " $1").replace(/^./, (letter) => letter.toUpperCase());
-  }
 }
 
 function JourneyRow({
@@ -1992,7 +1956,7 @@ function QuotePanel({
   expired: boolean;
   onRefresh: () => void;
 }) {
-  const { language, t } = useSiteLanguage();
+  const { t } = useSiteLanguage();
   if (!quote)
     return (
       <div className="self-start border border-border bg-charcoal p-6">
@@ -2101,17 +2065,11 @@ function QuotePanel({
         </div>
       ) : null}
 
-      <div className="mt-4 space-y-1">
-        {lines.map(([key, value]) => (
-          <div
-            key={key}
-            className={`flex justify-between gap-4 border-b border-border/70 py-3 text-sm ${key === "total" ? "text-base font-bold text-primary" : "text-muted-foreground"}`}
-          >
-            <span>{t(titleForComponent(key))}</span>
-            <span>{key === "taxRatePercent" ? `${value}%` : money(value, currency, homeLanguages[language].htmlLang)}</span>
-          </div>
-        ))}
-      </div>
+      <FareCurrencyBreakdown
+        lines={lines}
+        quoteCurrency={currency}
+        totalAmount={quote.pricing.components?.["total"] ?? lines.find(([key]) => key === "total")?.[1] ?? null}
+      />
       <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
         {t("Fare calculated by the server from the selected city's active, approved vehicle-model rate card using the pickup-to-destination route. The rate card's garage-to-garage terms may require final adjustment. Tolls, parking, permits and local garage-time surcharges are extra where applicable and are not included unless shown above.")}
       </p>

@@ -19,6 +19,7 @@ import { Route as DestinationsRouteImport } from './routes/destinations'
 import { Route as FleetRouteImport } from './routes/fleet'
 import { Route as IndiaToursRouteImport } from './routes/india-tours'
 import { Route as ApiV1BookingsRouteImport } from './routes/api/v1/bookings'
+import { Route as ApiV1CurrencyRateRouteImport } from './routes/api/v1/currency-rate'
 import { Route as ApiV1QuotesRouteImport } from './routes/api/v1/quotes'
 import { Route as ApiV1CatalogResourceRouteImport } from './routes/api/v1/catalog/$resource'
 import { Route as ApiV1PaymentsCreateOrderRouteImport } from './routes/api/v1/payments/create-order'
@@ -76,6 +77,11 @@ const ApiV1BookingsRoute = ApiV1BookingsRouteImport.update({
   path: '/api/v1/bookings',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1CurrencyRateRoute = ApiV1CurrencyRateRouteImport.update({
+  id: '/api/v1/currency-rate',
+  path: '/api/v1/currency-rate',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1QuotesRoute = ApiV1QuotesRouteImport.update({
   id: '/api/v1/quotes',
   path: '/api/v1/quotes',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/fleet': typeof FleetRoute
   '/india-tours': typeof IndiaToursRoute
   '/api/v1/bookings': typeof ApiV1BookingsRoute
+  '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
@@ -137,6 +144,7 @@ export interface FileRoutesByTo {
   '/fleet': typeof FleetRoute
   '/india-tours': typeof IndiaToursRoute
   '/api/v1/bookings': typeof ApiV1BookingsRoute
+  '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
@@ -156,6 +164,7 @@ export interface FileRoutesById {
   '/fleet': typeof FleetRoute
   '/india-tours': typeof IndiaToursRoute
   '/api/v1/bookings': typeof ApiV1BookingsRoute
+  '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
@@ -176,6 +185,7 @@ export interface FileRouteTypes {
     | '/fleet'
     | '/india-tours'
     | '/api/v1/bookings'
+    | '/api/v1/currency-rate'
     | '/api/v1/quotes'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
     | '/fleet'
     | '/india-tours'
     | '/api/v1/bookings'
+    | '/api/v1/currency-rate'
     | '/api/v1/quotes'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
@@ -212,6 +223,7 @@ export interface FileRouteTypes {
     | '/fleet'
     | '/india-tours'
     | '/api/v1/bookings'
+    | '/api/v1/currency-rate'
     | '/api/v1/quotes'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
@@ -231,6 +243,7 @@ export interface RootRouteChildren {
   FleetRoute: typeof FleetRoute
   IndiaToursRoute: typeof IndiaToursRoute
   ApiV1BookingsRoute: typeof ApiV1BookingsRoute
+  ApiV1CurrencyRateRoute: typeof ApiV1CurrencyRateRoute
   ApiV1QuotesRoute: typeof ApiV1QuotesRoute
   ApiV1CatalogResourceRoute: typeof ApiV1CatalogResourceRoute
   ApiV1PaymentsCreateOrderRoute: typeof ApiV1PaymentsCreateOrderRoute
@@ -311,6 +324,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1BookingsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/currency-rate': {
+      id: '/api/v1/currency-rate'
+      path: '/api/v1/currency-rate'
+      fullPath: '/api/v1/currency-rate'
+      preLoaderRoute: typeof ApiV1CurrencyRateRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/quotes': {
       id: '/api/v1/quotes'
       path: '/api/v1/quotes'
@@ -367,6 +387,7 @@ const rootRouteChildren: RootRouteChildren = {
   FleetRoute: FleetRoute,
   IndiaToursRoute: IndiaToursRoute,
   ApiV1BookingsRoute: ApiV1BookingsRoute,
+  ApiV1CurrencyRateRoute: ApiV1CurrencyRateRoute,
   ApiV1QuotesRoute: ApiV1QuotesRoute,
   ApiV1CatalogResourceRoute: ApiV1CatalogResourceRoute,
   ApiV1PaymentsCreateOrderRoute: ApiV1PaymentsCreateOrderRoute,
