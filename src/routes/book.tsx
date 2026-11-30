@@ -8,7 +8,11 @@ import type { CatalogLocation } from "@/components/booking/catalog-location-matc
 import { PaymentCheckout } from "@/components/booking/PaymentCheckout";
 import { VehicleCategoryCard } from "@/components/booking/VehicleCategoryCard";
 import { CityCatalogSelect } from "@/components/booking/CityCatalogSelect";
-import { canUseOnlineCheckout, type Category } from "@/components/booking/vehicle-category";
+import {
+  canUseOnlineCheckout,
+  hasAvailableCatalogModel,
+  type Category,
+} from "@/components/booking/vehicle-category";
 import { canContinueJourney } from "@/lib/booking-journey";
 import { useSiteLanguage } from "@/lib/site-language";
 import { homeLanguages } from "@/content/home-language";
@@ -287,11 +291,18 @@ function BookingPage() {
   }, [routeEstimate, pickupAt]);
 
   const selectedCategory = categories.find((category) => category.id === vehicleId) ?? null;
-  const selectedVehicleModel = selectedCategory?.models?.includes(vehicleModel)
-    ? vehicleModel
-    : selectedCategory?.models?.length === 1
-      ? selectedCategory.models[0]!
-      : "";
+  const selectedVehicleModel = (() => {
+    if (!selectedCategory) return "";
+    if (selectedCategory.models?.includes(vehicleModel)) {
+      return selectedCategory.model_availability?.[vehicleModel] === "unavailable"
+        ? ""
+        : vehicleModel;
+    }
+    const availableModels = (selectedCategory.models ?? []).filter(
+      (model) => selectedCategory.model_availability?.[model] !== "unavailable",
+    );
+    return availableModels.length === 1 ? availableModels[0]! : "";
+  })();
   const selectedVehicleLabel = selectedCategory
     ? `${selectedCategory.name}${selectedVehicleModel ? ` · ${selectedVehicleModel}` : ""}`
     : "";
@@ -307,6 +318,33 @@ function BookingPage() {
       setMessage("The selected vehicle no longer fits your passenger count. Please choose another category.");
     }
   }, [passengers, selectedCategory]);
+
+  useEffect(() => {
+    if (
+      vehicleId &&
+      !categoriesLoading &&
+      !categoriesError &&
+      selectedCategory &&
+      !hasAvailableCatalogModel(selectedCategory)
+    ) {
+      setVehicleId("");
+      setVehicleModel("");
+      invalidateQuote();
+      setMessage("No approved rates for this vehicle in the selected city.");
+    }
+  }, [categoriesError, categoriesLoading, selectedCategory, vehicleId]);
+
+  useEffect(() => {
+    if (
+      vehicleModel &&
+      selectedCategory?.models?.includes(vehicleModel) &&
+      selectedCategory.model_availability?.[vehicleModel] === "unavailable"
+    ) {
+      setVehicleModel("");
+      invalidateQuote();
+      setMessage(t("The selected model is unavailable in this city. Choose another model."));
+    }
+  }, [selectedCategory, t, vehicleModel]);
 
   useEffect(() => {
     if (vehicleId && !categoriesLoading && !categoriesError && !selectedCategory) {
@@ -794,12 +832,28 @@ function BookingPage() {
                       key={category.id}
                       category={category}
                       selected={vehicleId === category.id}
-                      disabled={category.passenger_capacity < passengers}
+                      disabled={
+                        category.passenger_capacity < passengers ||
+                        !hasAvailableCatalogModel(category)
+                      }
+                      {...(!hasAvailableCatalogModel(category)
+                        ? {
+                            disabledReason: t(
+                              "No approved rates for this vehicle in the selected city.",
+                            ),
+                          }
+                        : {})}
                       fareAvailability={t(categoryFareAvailability(selectedCity, category))}
                       onSelect={() => {
-                        if (category.passenger_capacity < passengers) return;
+                        if (
+                          category.passenger_capacity < passengers ||
+                          !hasAvailableCatalogModel(category)
+                        ) return;
                         setVehicleId(category.id);
-                        setVehicleModel(category.models?.length === 1 ? category.models[0]! : "");
+                        const availableModels = (category.models ?? []).filter(
+                          (model) => category.model_availability?.[model] !== "unavailable",
+                        );
+                        setVehicleModel(availableModels.length === 1 ? availableModels[0]! : "");
                         invalidateQuote();
                       }}
                     />
@@ -818,12 +872,18 @@ function BookingPage() {
                     }}
                   >
                     <option value="">{t("Select a model")}</option>
-                    {selectedCategory.models?.map((model) => (
-                      <option value={model} key={model}>{model}</option>
-                    ))}
+                    {selectedCategory.models?.map((model) => {
+                      const unavailable = selectedCategory.model_availability?.[model] === "unavailable";
+                      return (
+                        <option value={model} key={model} disabled={unavailable}>
+                          {model}
+                          {unavailable ? ` — ${t("Unavailable in this city")}` : ""}
+                        </option>
+                      );
+                    })}
                   </select>
                   <span className="mt-2 block text-xs text-muted-foreground">
-                    {t("The rate card is model-specific. Models without a configured rate will be offered as a custom quote.")}
+                    {t("The rate card is model-specific. Models without an approved rate for this city are marked unavailable.")}
                   </span>
                 </label>
               ) : null}

@@ -11,7 +11,7 @@ import { createBookingPaymentToken } from "@/lib/razorpay";
 
 function queryBuilder(result: { data: unknown; error: unknown }, calls: unknown[] = []) {
   const builder: Record<string, unknown> = {};
-  for (const method of ["select", "eq", "or", "order", "ilike", "limit"]) {
+  for (const method of ["select", "eq", "or", "order", "ilike", "limit", "in", "lte"]) {
     builder[method] = (...args: unknown[]) => {
       calls.push([method, ...args]);
       return builder;
@@ -191,6 +191,11 @@ describe("catalog endpoints", () => {
             code: "MUMBAI_LUXURY_VAN",
             models: ["Mercedes GLE 350", "Toyota Vellfire", "Mercedes V-Class"],
             pricing_type: "unclassified",
+            model_availability: {
+              "Mercedes GLE 350": "unclassified",
+              "Toyota Vellfire": "unclassified",
+              "Mercedes V-Class": "unclassified",
+            },
           },
         },
       ],
@@ -213,45 +218,136 @@ describe("catalog endpoints", () => {
     ]);
   });
 
-  it("returns the same active vehicle catalog for every active city", async () => {
-    const mumbaiId = "00000000-0000-4000-8000-000000000004";
+  it("marks fixed-price models unavailable when the selected city has no approved effective rate", async () => {
     const delhiId = "00000000-0000-4000-8000-000000000005";
-    const categories = [
-      {
-        id: "00000000-0000-4000-8000-000000000002",
-        code: "SEDAN",
-        name: "Sedan",
-        passenger_capacity: 4,
-        luggage_capacity: 2,
-        models: ["Maruti Dzire"],
-        pricing_type: "fixed",
-        display_order: 1,
+    const category = {
+      id: "00000000-0000-4000-8000-000000000002",
+      code: "EXCLUSIVE_SUV",
+      name: "Exclusive SUV",
+      passenger_capacity: 7,
+      luggage_capacity: 4,
+      models: ["Toyota Fortuner", "Kia Carnival"],
+      pricing_type: "fixed",
+      display_order: 1,
+    };
+    const { database, calls } = makeDatabase({
+      tableResults: {
+        cities: { data: { id: delhiId }, error: null },
+        city_vehicle_categories: {
+          data: [{ vehicle_categories: category }],
+          error: null,
+        },
+        pricing_rules: { data: [], error: null },
       },
-    ];
+    });
+    const response = await handleCatalog(
+      new Request(`https://site.test/api/v1/catalog/vehicle-categories?city_id=${delhiId}`),
+      "vehicle-categories",
+      database,
+    );
+    expect(await response.json()).toMatchObject({
+      data: [
+        {
+          vehicle_categories: {
+            model_availability: {
+              "Toyota Fortuner": "unavailable",
+              "Kia Carnival": "unavailable",
+            },
+          },
+        },
+      ],
+    });
+    const pricingQuery = calls.find((call) => call.from === "pricing_rules");
+    expect(pricingQuery?.operations).toContainEqual(["eq", "origin_city_id", delhiId]);
+    expect(pricingQuery?.operations).toContainEqual(["eq", "approval_status", "approved"]);
+    expect(pricingQuery?.operations).toContainEqual(["eq", "is_active", true]);
+  });
+
+  it("marks only models with approved effective city rates as available", async () => {
+    const cityId = "00000000-0000-4000-8000-000000000005";
+    const category = {
+      id: "00000000-0000-4000-8000-000000000002",
+      code: "EXCLUSIVE_SUV",
+      name: "Exclusive SUV",
+      passenger_capacity: 7,
+      luggage_capacity: 4,
+      models: ["Toyota Fortuner", "Kia Carnival"],
+      pricing_type: "fixed",
+      display_order: 1,
+    };
     const { database } = makeDatabase({
       tableResults: {
-        cities: { data: { id: mumbaiId }, error: null },
-        city_vehicle_categories: {
-          data: categories.map((vehicle_categories) => ({ vehicle_categories })),
+        cities: { data: { id: cityId }, error: null },
+        city_vehicle_categories: { data: [{ vehicle_categories: category }], error: null },
+        pricing_rules: {
+          data: [{ vehicle_model: "Kia Carnival" }],
           error: null,
         },
       },
     });
-    const loadForCity = async (cityId: string) => {
-      const response = await handleCatalog(
-        new Request(`https://site.test/api/v1/catalog/vehicle-categories?city_id=${cityId}`),
-        "vehicle-categories",
-        database,
-      );
-      expect(response.status).toBe(200);
-      return response.json();
-    };
-
-    expect(await loadForCity(mumbaiId)).toEqual({
-      data: [{ vehicle_categories: categories[0] }],
+    const response = await handleCatalog(
+      new Request(`https://site.test/api/v1/catalog/vehicle-categories?city_id=${cityId}`),
+      "vehicle-categories",
+      database,
+    );
+    expect(await response.json()).toMatchObject({
+      data: [
+        {
+          vehicle_categories: {
+            model_availability: {
+              "Toyota Fortuner": "unavailable",
+              "Kia Carnival": "available",
+            },
+          },
+        },
+      ],
     });
-    expect(await loadForCity(delhiId)).toEqual({
-      data: [{ vehicle_categories: categories[0] }],
+  });
+
+  it("honors a city-model unavailability override even for price-on-request categories", async () => {
+    const cityId = "00000000-0000-4000-8000-000000000005";
+    const category = {
+      id: "00000000-0000-4000-8000-000000000006",
+      code: "MUMBAI_EXCLUSIVE_SUV",
+      name: "Exclusive SUV",
+      passenger_capacity: 7,
+      luggage_capacity: 4,
+      models: ["Toyota Fortuner", "Kia Carnival"],
+      pricing_type: "price_on_request",
+      display_order: 1,
+    };
+    const { database } = makeDatabase({
+      tableResults: {
+        cities: { data: { id: cityId }, error: null },
+        city_vehicle_categories: { data: [{ vehicle_categories: category }], error: null },
+        city_vehicle_model_availability: {
+          data: [
+            {
+              vehicle_category_id: category.id,
+              vehicle_model: "Toyota Fortuner",
+              is_available: false,
+            },
+          ],
+          error: null,
+        },
+      },
+    });
+    const response = await handleCatalog(
+      new Request(`https://site.test/api/v1/catalog/vehicle-categories?city_id=${cityId}`),
+      "vehicle-categories",
+      database,
+    );
+    expect(await response.json()).toMatchObject({
+      data: [
+        {
+          vehicle_categories: {
+            model_availability: {
+              "Toyota Fortuner": "unavailable",
+              "Kia Carnival": "price_on_request",
+            },
+          },
+        },
+      ],
     });
   });
 

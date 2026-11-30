@@ -46,6 +46,15 @@ export function categoryFareAvailability(
   category: Category,
 ): string {
   if (!city) return "Select a city to check rate availability";
+  if (category.pricing_type === "fixed" && category.models?.length) {
+    const unavailableCount = category.models.filter(
+      (model) => category.model_availability?.[model] === "unavailable",
+    ).length;
+    if (unavailableCount === category.models.length) {
+      return "No approved rates for this vehicle in the selected city.";
+    }
+    if (unavailableCount > 0) return "Some models are unavailable in this city.";
+  }
   return category.pricing_type === "price_on_request"
     ? "Model-specific rate checked after journey details"
     : category.pricing_type === "unclassified"

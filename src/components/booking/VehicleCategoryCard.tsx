@@ -8,12 +8,14 @@ export function VehicleCategoryCard({
   onSelect,
   disabled = false,
   fareAvailability,
+  disabledReason,
 }: {
   category: Category;
   selected: boolean;
   onSelect: () => void;
   disabled?: boolean;
   fareAvailability?: string;
+  disabledReason?: string;
 }) {
   const { t } = useSiteLanguage();
 
@@ -48,14 +50,28 @@ export function VehicleCategoryCard({
       <div className="flex flex-1 flex-col p-4 sm:p-5">
         <h3 className="font-display text-xl font-bold uppercase sm:text-2xl">{t(category.name)}</h3>
         {category.models && category.models.length > 0 ? (
-          <p className="mt-1.5 line-clamp-2 min-h-8 text-xs leading-relaxed text-muted-foreground">
-            {category.models.join(" · ")}
+          <p className="mt-1.5 flex min-h-8 flex-wrap gap-x-1 text-xs leading-relaxed text-muted-foreground">
+            {category.models.map((model, index) => {
+              const unavailable = category.model_availability?.[model] === "unavailable";
+              return (
+                <span key={model}>
+                  {index > 0 ? "· " : ""}
+                  {model}
+                  {unavailable ? (
+                    <span className="font-semibold text-primary">
+                      {" "}
+                      ({t("Unavailable in this city")})
+                    </span>
+                  ) : null}
+                </span>
+              );
+            })}
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border/70 pt-3 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1">
-            <Users className="size-4" />{" "}
-            {t("Up to")} {category.passenger_capacity} {t("passengers")}
+            <Users className="size-4" /> {t("Up to")} {category.passenger_capacity}{" "}
+            {t("passengers")}
           </span>
           {category.luggage_capacity !== null ? (
             <span className="inline-flex items-center gap-1">
@@ -73,7 +89,8 @@ export function VehicleCategoryCard({
         </div>
         {disabled ? (
           <p className="mt-2 text-[11px] text-muted-foreground">
-            {t("Not available for")} {category.passenger_capacity} {t("passengers.")}
+            {disabledReason ??
+              `${t("Not available for")} ${category.passenger_capacity} ${t("passengers.")}`}
           </p>
         ) : null}
       </div>

@@ -9,6 +9,7 @@ import {
 } from "@/lib/booking-selection";
 import type { SupportedCity } from "@/lib/booking-catalog";
 import type { Category } from "@/components/booking/vehicle-category";
+import { hasAvailableCatalogModel } from "@/components/booking/vehicle-category";
 
 const cities: SupportedCity[] = [
   { id: "c1", name: "Pune", timezone: "Asia/Kolkata" },
@@ -48,15 +49,51 @@ describe("booking city and fare selection", () => {
     expect(filterSupportedCities(cities, "bengaluru").map((city) => city.id)).toEqual(["c3"]);
   });
 
-  it("defers exact city and model rate availability to the server quote resolver", () => {
+  it("shows city-specific missing fixed rates before the customer continues", () => {
     expect(cityHasApprovedOnlineRateCard({ name: "Mumbai" })).toBe(true);
     expect(cityHasApprovedOnlineRateCard({ name: "Delhi" })).toBe(true);
     expect(categoryFareAvailability({ name: "Mumbai" }, fixedCategory)).toBe(
       "Server rate card · final fare after journey details",
     );
-    expect(categoryFareAvailability({ name: "Delhi" }, fixedCategory)).toBe(
-      "Server rate card · final fare after journey details",
+    const delhiCategory = {
+      ...fixedCategory,
+      model_availability: { "Maruti Dzire": "unavailable" as const },
+    };
+    expect(categoryFareAvailability({ name: "Delhi" }, delhiCategory)).toBe(
+      "No approved rates for this vehicle in the selected city.",
     );
+    expect(
+      categoryFareAvailability(
+        { name: "Delhi" },
+        {
+          ...delhiCategory,
+          models: ["Maruti Dzire", "Honda City"],
+          model_availability: { "Maruti Dzire": "available", "Honda City": "unavailable" },
+        },
+      ),
+    ).toBe("Some models are unavailable in this city.");
+  });
+
+  it("allows a category with other available models while blocking a city-unavailable model", () => {
+    const mixedAvailability: Category = {
+      ...fixedCategory,
+      pricing_type: "price_on_request",
+      models: ["Toyota Fortuner", "Kia Carnival"],
+      model_availability: {
+        "Toyota Fortuner": "unavailable",
+        "Kia Carnival": "price_on_request",
+      },
+    };
+    expect(hasAvailableCatalogModel(mixedAvailability)).toBe(true);
+    expect(
+      hasAvailableCatalogModel({
+        ...mixedAvailability,
+        model_availability: {
+          "Toyota Fortuner": "unavailable",
+          "Kia Carnival": "unavailable",
+        },
+      }),
+    ).toBe(false);
   });
 
   it("does not infer fare availability from a category name for unclassified pricing", () => {

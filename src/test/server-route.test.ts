@@ -86,6 +86,63 @@ describe("server-side address routing", () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
+  it("accepts Delhi neighborhood results when Photon omits city and returns the exact city state", async () => {
+    const delhi = { ...city, name: "Delhi" };
+    const { database } = cityDatabase(delhi);
+    const delhiInput = {
+      ...input,
+      originAddress: "New Rohtak Road, Delhi, Delhi, India",
+      destinationAddress: "Wazirabad, Delhi, India",
+    };
+    const geocodeFeature = (coordinates: [number, number]) =>
+      new Response(
+        JSON.stringify({
+          features: [
+            {
+              properties: { county: "North Delhi", state: "Delhi", country: "India" },
+              geometry: { coordinates },
+            },
+          ],
+        }),
+      );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(geocodeFeature([77.1774173, 28.6639522]))
+      .mockResolvedValueOnce(geocodeFeature([77.2212803, 28.7297608]))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "Ok", routes: [{ distance: 14195, duration: 1009 }] })),
+      );
+
+    await expect(resolveServerRoute(delhiInput, database, fetcher)).resolves.toEqual({
+      distanceKm: 14.195,
+      durationHours: 1009 / 3600,
+    });
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not accept an entire state as a city match for a different service city", async () => {
+    const { database } = cityDatabase();
+    const stateOnly = new Response(
+      JSON.stringify({
+        features: [
+          {
+            properties: { county: "Pune", state: "Maharashtra", country: "India" },
+            geometry: { coordinates: [73.85, 18.52] },
+          },
+        ],
+      }),
+    );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(stateOnly.clone())
+      .mockResolvedValueOnce(stateOnly.clone());
+
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toThrow(
+      "Address could not be confirmed within the selected service city",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
   it("rejects inactive or non-Indian service cities before geocoding", async () => {
     const { database } = cityDatabase({ ...city, countries: { iso2: "US", is_active: true } });
     const fetcher = vi.fn<typeof fetch>();

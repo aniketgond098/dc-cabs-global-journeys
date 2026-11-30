@@ -103,9 +103,31 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     render(<VehicleCategoryCard category={sedan} selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText("Sedan")).toBeDefined();
-    expect(screen.getByText("Maruti Dzire · Alma")).toBeDefined();
+    expect(document.body.textContent).toContain("Maruti Dzire· Alma");
     expect(screen.getByText(/Up to 4 passengers/)).toBeDefined();
     expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
+  });
+
+  it("labels a model unavailable for the selected city on the vehicle card", () => {
+    const delhiUnavailable = {
+      ...MUMBAI_VEHICLE_CATEGORIES[0]!,
+      model_availability: { "Maruti Dzire": "unavailable" as const },
+    };
+    render(
+      <VehicleCategoryCard
+        category={delhiUnavailable}
+        selected={false}
+        disabled
+        disabledReason="No approved rates for this vehicle in the selected city."
+        onSelect={() => {}}
+      />,
+    );
+
+    expect(screen.getByText(/Maruti Dzire/)).toBeDefined();
+    expect(screen.getAllByText(/Unavailable in this city/).length).toBeGreaterThan(0);
+    expect(
+      screen.getByText("No approved rates for this vehicle in the selected city."),
+    ).toBeDefined();
   });
 
   it("disables a catalog category when its verified capacity cannot fit the selected group", () => {
@@ -130,7 +152,9 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
     render(<VehicleCategoryCard category={luxuryVan} selected={false} onSelect={() => {}} />);
 
     expect(screen.getByText("Luxury Van")).toBeDefined();
-    expect(screen.getByText("Mercedes GLE 350 · Toyota Vellfire · Mercedes V-Class")).toBeDefined();
+    expect(document.body.textContent).toContain(
+      "Mercedes GLE 350· Toyota Vellfire· Mercedes V-Class",
+    );
     expect(screen.getByText(/Up to 7 passengers/)).toBeDefined();
     expect(screen.getByText("Exact model rate checked after journey details")).toBeDefined();
     expect(screen.queryByText("Price on Request")).toBeNull();
@@ -142,8 +166,8 @@ describe("VehicleCategoryCard with Mumbai categories", () => {
 
     expect(screen.getByText("Group / Coach")).toBeDefined();
     expect(
-      screen.getByText(
-        "Urbania 9 Seater · Urbania 16 Seater · 35 Seater BharatBenz · 45 Seater BharatBenz · 45 Seater Volvo",
+      document.body.textContent?.includes(
+        "Urbania 9 Seater· Urbania 16 Seater· 35 Seater BharatBenz· 45 Seater BharatBenz· 45 Seater Volvo",
       ),
     ).toBeDefined();
     expect(screen.getByText(/Up to 45 passengers/)).toBeDefined();

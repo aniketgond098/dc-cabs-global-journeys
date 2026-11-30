@@ -19,10 +19,20 @@ export type Category = {
   passenger_capacity: number;
   luggage_capacity: number | null;
   models?: string[];
+  model_availability?: Record<
+    string,
+    "available" | "price_on_request" | "unclassified" | "unavailable"
+  >;
   pricing_type: "fixed" | "price_on_request" | "unclassified";
   display_order?: number;
   is_active?: boolean;
 };
+
+export function hasAvailableCatalogModel(category: Category): boolean {
+  const models = category.models ?? [];
+  if (models.length === 0) return category.pricing_type !== "unclassified";
+  return models.some((model) => category.model_availability?.[model] !== "unavailable");
+}
 
 export function canUseOnlineCheckout(category: Pick<Category, "pricing_type"> | null | undefined) {
   // This is only a UI readiness check. The quote RPC still requires an exact

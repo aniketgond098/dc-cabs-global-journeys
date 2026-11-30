@@ -6,6 +6,11 @@ import { resolveServerRoute } from "@/lib/server-route";
 import type { RouteResolutionInput, ServerRouteMetrics } from "@/lib/server-route";
 
 export type BookingDatabase = SupabaseClient;
+type CatalogVehicleCategory = {
+  id?: string;
+  models?: string[];
+  pricing_type?: string;
+};
 
 const uuid = z.string().uuid();
 const packageTiers = [
@@ -597,8 +602,79 @@ export async function handleCatalog(
         .or("valid_until.is.null,valid_until.gt." + (pickupAt ?? new Date().toISOString()))
         .order("display_order", { referencedTable: "vehicle_categories" });
       if (dbError) throw dbError;
+      const categoryRows = data ?? [];
+      const fixedModels = [
+        ...new Set(
+          categoryRows.flatMap((entry) => {
+            const category = entry.vehicle_categories as CatalogVehicleCategory | null;
+            return category?.pricing_type === "fixed" ? (category.models ?? []) : [];
+          }),
+        ),
+      ];
+      const effectiveAt = pickupAt ?? new Date().toISOString();
+      let pricedModels = new Set<string>();
+      if (fixedModels.length > 0) {
+        const { data: rules, error: pricingError } = await database
+          .from("pricing_rules")
+          .select("vehicle_model")
+          .eq("origin_city_id", cityId)
+          .eq("is_active", true)
+          .eq("approval_status", "approved")
+          .in("vehicle_model", fixedModels)
+          .lte("effective_from", effectiveAt)
+          .or(`effective_until.is.null,effective_until.gt.${effectiveAt}`);
+        if (pricingError) throw pricingError;
+        pricedModels = new Set(
+          (rules ?? [])
+            .map((rule) => (rule as { vehicle_model?: string | null }).vehicle_model)
+            .filter((model): model is string => Boolean(model)),
+        );
+      }
+      const catalogModels = [
+        ...new Set(
+          categoryRows.flatMap((entry) => {
+            const category = entry.vehicle_categories as CatalogVehicleCategory | null;
+            return category?.models ?? [];
+          }),
+        ),
+      ];
+      let unavailableModels = new Set<string>();
+      if (catalogModels.length > 0) {
+        const { data: availabilityRows, error: availabilityError } = await database
+          .from("city_vehicle_model_availability")
+          .select("vehicle_category_id,vehicle_model,is_available")
+          .eq("city_id", cityId)
+          .in("vehicle_model", catalogModels);
+        if (availabilityError) throw availabilityError;
+        unavailableModels = new Set(
+          (availabilityRows ?? [])
+            .filter((row) => (row as { is_available?: boolean }).is_available === false)
+            .map((row) => {
+              const value = row as { vehicle_category_id: string; vehicle_model: string };
+              return `${value.vehicle_category_id}:${value.vehicle_model}`;
+            }),
+        );
+      }
       return json({
-        data: (data ?? []).map((entry) => ({ vehicle_categories: entry.vehicle_categories })),
+        data: categoryRows.map((entry) => {
+          const category = entry.vehicle_categories as CatalogVehicleCategory | null;
+          if (!category) return { vehicle_categories: category };
+          const modelAvailability = Object.fromEntries(
+            (category.models ?? []).map((model) => [
+              model,
+              unavailableModels.has(`${category.id}:${model}`)
+                ? "unavailable"
+                : category.pricing_type === "price_on_request"
+                  ? "price_on_request"
+                  : category.pricing_type === "unclassified"
+                    ? "unclassified"
+                    : category.pricing_type === "fixed" && pricedModels.has(model)
+                      ? "available"
+                      : "unavailable",
+            ]),
+          );
+          return { vehicle_categories: { ...category, model_availability: modelAvailability } };
+        }),
       });
     }
 

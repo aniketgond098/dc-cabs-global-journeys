@@ -64,7 +64,7 @@ async function geocodeAddress(
   if (!response.ok) throw new Error("Address lookup is temporarily unavailable");
   const body = (await response.json()) as {
     features?: {
-      properties?: { city?: string; district?: string; country?: string };
+      properties?: { city?: string; district?: string; state?: string; country?: string };
       geometry?: { coordinates?: number[] };
     }[];
   };
@@ -73,12 +73,20 @@ async function geocodeAddress(
     const props = feature.properties;
     const coordinate = feature.geometry?.coordinates;
     const returnedCity = normalize([props?.city, props?.district].filter(Boolean).join(" "));
-    return (
+    // Photon may omit `city` for neighborhoods and return only `state` (for
+    // example, Wazirabad returns state=Delhi and county=North Delhi). Accept
+    // that fallback only when the selected service-city name exactly matches
+    // the returned state, so a state-wide result cannot stand in for Mumbai,
+    // Bengaluru, or another city within a larger state.
+    const cityMatchesState = normalize(props?.state ?? "") === cityName;
+    const returnedCityMatches =
       returnedCity.length > 0 &&
-      normalize(props?.country ?? "") === "india" &&
       (returnedCity === cityName ||
         returnedCity.includes(cityName) ||
-        cityName.includes(returnedCity)) &&
+        cityName.includes(returnedCity));
+    return (
+      normalize(props?.country ?? "") === "india" &&
+      (returnedCityMatches || cityMatchesState) &&
       Array.isArray(coordinate) &&
       coordinate.length === 2 &&
       coordinate.every(Number.isFinite)
