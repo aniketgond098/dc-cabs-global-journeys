@@ -33,7 +33,7 @@ const QuoteRequestSchema = z
     originLocationId: uuid.optional(),
     destinationCityId: uuid.optional(),
     destinationLocationId: uuid.optional(),
-    destinationAddress: z.string().trim().min(1).max(500),
+    destinationAddress: z.string().trim().min(1).max(500).optional(),
     pickupAt: z.string().datetime({ offset: true }),
     vehicleCategoryId: uuid,
     vehicleModel: z.string().trim().min(1).max(120),
@@ -43,6 +43,25 @@ const QuoteRequestSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    const pickupOnlyLocalEightHour =
+      value.tripType === "local" && value.packageTier === "8hr_80km";
+    if (!pickupOnlyLocalEightHour && !value.destinationAddress) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["destinationAddress"],
+        message: "A destination is required for this trip type and package",
+      });
+    }
+    if (
+      pickupOnlyLocalEightHour &&
+      (value.destinationAddress || value.destinationCityId || value.destinationLocationId)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["destinationAddress"],
+        message: "The local 8-hour package is pickup-only",
+      });
+    }
     const validPackageByTrip: Record<(typeof tripTypes)[number], readonly string[]> = {
       local: ["4hr_40km", "8hr_80km", "12hr_120km", "custom"],
       outstation: ["outstation", "custom"],
@@ -723,33 +742,40 @@ export async function handleCreateQuote(
   const input = parsed.data;
   try {
     let route: ServerRouteMetrics | null = null;
-    try {
-      route = await routeResolver(
-        {
-          originCityId: input.originCityId,
-          ...(input.originLocationId ? { originLocationId: input.originLocationId } : {}),
-          originAddress: input.originAddress,
-          destinationCityId: input.destinationCityId ?? input.originCityId,
-          ...(input.destinationLocationId
-            ? { destinationLocationId: input.destinationLocationId }
-            : {}),
-          destinationAddress: input.destinationAddress,
-        },
-        database,
-      );
-    } catch (cause) {
-      if (input.tripType !== "local" || !(input.originLocationId && input.destinationLocationId)) {
-        return error(
-          "invalid_location",
-          cause instanceof Error &&
-            cause.message === "Selected city is not an active Indian service city"
-            ? "The selected city is not available for booking."
-            : "The selected addresses could not be verified or routed. Please review them and try again.",
-          422,
+    const pickupOnlyLocalEightHour =
+      input.tripType === "local" && input.packageTier === "8hr_80km";
+    if (!pickupOnlyLocalEightHour) {
+      try {
+        route = await routeResolver(
+          {
+            tripType: input.tripType as "local" | "airport_transfer" | "outstation",
+            originCityId: input.originCityId,
+            ...(input.originLocationId ? { originLocationId: input.originLocationId } : {}),
+            originAddress: input.originAddress,
+            ...(input.tripType === "outstation"
+              ? {}
+              : { destinationCityId: input.destinationCityId ?? input.originCityId }),
+            ...(input.tripType !== "outstation" && input.destinationLocationId
+              ? { destinationLocationId: input.destinationLocationId }
+              : {}),
+            destinationAddress: input.destinationAddress!,
+          },
+          database,
         );
+      } catch (cause) {
+        if (input.tripType !== "local" || !(input.originLocationId && input.destinationLocationId)) {
+          return error(
+            "invalid_location",
+            cause instanceof Error &&
+              cause.message === "Selected city is not an active Indian service city"
+              ? "The selected city is not available for booking."
+              : "The selected addresses could not be verified or routed. Please review them and try again.",
+            422,
+          );
+        }
       }
     }
-    if (!route) {
+    if (!route && !pickupOnlyLocalEightHour) {
       return error(
         "online_pricing_unavailable",
         "A validated server route is unavailable for this fare type. No quote was created.",
@@ -759,25 +785,33 @@ export async function handleCreateQuote(
     const serverEtaHours = route
       ? calculateTrafficAwareDuration(route.distanceKm, route.durationHours, input.pickupAt)
           .trafficDurationHours
-      : null;
+          : null;
     const { data, error: dbError } = await database.rpc("create_booking_quote_from_addresses", {
       p_trip_type: input.tripType,
       p_package_tier: input.packageTier,
       p_origin_city_id: input.originCityId,
       p_origin_location_id: input.originLocationId ?? null,
       p_origin_address: input.originAddress,
-      p_destination_city_id: input.destinationCityId ?? input.originCityId,
-      p_destination_location_id: input.destinationLocationId ?? null,
-      p_destination_address: input.destinationAddress,
+      p_destination_city_id:
+        input.tripType === "outstation"
+          ? null
+          : pickupOnlyLocalEightHour
+            ? null
+            : (input.destinationCityId ?? input.originCityId),
+      p_destination_location_id:
+        input.tripType === "outstation" || pickupOnlyLocalEightHour
+          ? null
+          : (input.destinationLocationId ?? null),
+      p_destination_address: pickupOnlyLocalEightHour ? null : input.destinationAddress ?? null,
       p_pickup_at: input.pickupAt,
       p_vehicle_category_id: input.vehicleCategoryId,
       p_vehicle_model: input.vehicleModel,
       p_passenger_count: input.passengerCount,
       p_trip_days: input.tripDays,
-      p_route_distance_km: route.distanceKm,
+      p_route_distance_km: route?.distanceKm ?? null,
       p_route_estimated_duration_hours: serverEtaHours,
-      p_rental_distance_km: route.distanceKm,
-      p_rental_duration_hours: serverEtaHours,
+      p_rental_distance_km: route?.distanceKm ?? null,
+      p_rental_duration_hours: null,
       p_night_halt_count: input.nightHaltCount,
     });
     if (dbError && missingAddressQuoteRpc(dbError)) {

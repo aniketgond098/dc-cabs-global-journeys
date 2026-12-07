@@ -25,6 +25,7 @@ function cityDatabase(data: unknown = city) {
 }
 
 const input = {
+  tripType: "local" as const,
   originCityId: city.id,
   originAddress: "Mumbai Airport Terminal 1",
   destinationCityId: city.id,
@@ -118,6 +119,77 @@ describe("server-side address routing", () => {
       durationHours: 1009 / 3600,
     });
     expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+
+  it("geocodes an outstation destination anywhere in India without loading a destination city", async () => {
+    const { database, calls } = cityDatabase();
+    const indiaResult = (coordinates: [number, number]) =>
+      new Response(
+        JSON.stringify({
+          features: [
+            {
+              properties: { city: "Jaipur", state: "Rajasthan", country: "India" },
+              geometry: { coordinates },
+            },
+          ],
+        }),
+      );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(geocodeBody(72.85))),
+      )
+      .mockResolvedValueOnce(indiaResult([75.7873, 26.9124]))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "Ok", routes: [{ distance: 280000, duration: 14400 }] })),
+      );
+
+    const outstationInput = {
+      tripType: "outstation" as const,
+      originCityId: city.id,
+      originAddress: "Mumbai Airport Terminal 1",
+      destinationAddress: "Jaipur, Rajasthan",
+    };
+    await expect(resolveServerRoute(outstationInput, database, fetcher)).resolves.toEqual({
+      distanceKm: 280,
+      durationHours: 4,
+    });
+
+    expect(calls).toEqual(["cities"]);
+    expect(new URL(String(fetcher.mock.calls[1]?.[0])).searchParams.get("countrycode")).toBe("IN");
+    expect(new URL(String(fetcher.mock.calls[1]?.[0])).searchParams.get("q")).toBe(
+      "Jaipur, Rajasthan, India",
+    );
+  });
+
+  it("rejects outstation geocoder results outside India", async () => {
+    const { database } = cityDatabase();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(geocodeBody(72.85))))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            features: [
+              {
+                properties: { city: "Karachi", country: "Pakistan" },
+                geometry: { coordinates: [67.0099, 24.8615] },
+              },
+            ],
+          }),
+        ),
+      );
+    const outstationInput = {
+      tripType: "outstation" as const,
+      originCityId: city.id,
+      originAddress: "Mumbai Airport Terminal 1",
+      destinationAddress: "Karachi",
+    };
+
+    await expect(resolveServerRoute(outstationInput, database, fetcher)).rejects.toThrow(
+      "Outstation destination must resolve to a location in India",
+    );
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it("does not accept an entire state as a city match for a different service city", async () => {

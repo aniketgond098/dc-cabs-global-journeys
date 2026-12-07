@@ -22,7 +22,7 @@ describe("CityCatalogSelect", () => {
       />,
     );
 
-    const input = screen.getByRole("searchbox", { name: "City" });
+    const input = screen.getByRole("textbox", { name: "City" });
     fireEvent.change(input, { target: { value: "bangalore" } });
     fireEvent.click(screen.getByRole("option", { name: "Bangalore" }));
 
@@ -37,7 +37,34 @@ describe("CityCatalogSelect", () => {
         onSelect={onSelect}
       />,
     );
-    expect(screen.getByRole("searchbox", { name: "City" })).toHaveValue("Bangalore");
+    expect(screen.getByRole("textbox", { name: "City" })).toHaveValue("Bangalore");
+  });
+
+  it("avoids native search history and lets iOS taps select an option after blur", () => {
+    const onSelect = vi.fn();
+    render(
+      <CityCatalogSelect
+        cities={cities}
+        selectedCityId=""
+        loading={false}
+        error=""
+        onRetry={() => {}}
+        onSelect={onSelect}
+      />,
+    );
+
+    const input = screen.getByRole("textbox", { name: "City" });
+    expect(input).toHaveAttribute("type", "text");
+    expect(input).toHaveAttribute("autocomplete", "off");
+
+    fireEvent.focus(input);
+    fireEvent.change(input, { target: { value: "Mumbai" } });
+    const option = screen.getByRole("option", { name: "Mumbai" });
+    fireEvent.blur(input, { relatedTarget: null });
+    fireEvent.click(option);
+
+    expect(onSelect).toHaveBeenCalledWith("mumbai-id");
+    expect(screen.queryByRole("listbox")).toBeNull();
   });
 
   it("shows retryable catalog errors without presenting fake city options", () => {

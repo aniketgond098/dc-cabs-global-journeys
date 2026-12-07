@@ -21,6 +21,8 @@ function titleForComponent(value: string) {
       return "Extra Kilometres";
     case "distanceFare":
       return "One-way Distance Fare";
+    case "initialCharge":
+      return "Initial Charge";
     case "extraDuration":
       return "Extra Hours";
     case "driverAllowance":

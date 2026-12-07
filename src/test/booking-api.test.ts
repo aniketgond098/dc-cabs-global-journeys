@@ -549,14 +549,14 @@ describe("quote endpoint", () => {
     });
     expect(rpcCalls[0]?.name).toBe("create_booking_quote_from_addresses");
     expect(rpcCalls[0]?.args).not.toHaveProperty("p_total_amount");
-      expect(rpcCalls[0]?.args).toMatchObject({
+    expect(rpcCalls[0]?.args).toMatchObject({
       p_origin_city_id: quotePayload.originCityId,
       p_origin_address: quotePayload.originAddress,
       p_route_distance_km: 12.4,
       p_route_estimated_duration_hours: 0.81,
       p_vehicle_model: quotePayload.vehicleModel,
       p_rental_distance_km: 12.4,
-      p_rental_duration_hours: 0.81,
+      p_rental_duration_hours: null,
     });
 
     const manipulated = await handleCreateQuote(
@@ -636,11 +636,11 @@ describe("quote endpoint", () => {
       p_route_distance_km: 12.4,
       p_route_estimated_duration_hours: 0.81,
       p_rental_distance_km: 12.4,
-      p_rental_duration_hours: 0.81,
+      p_rental_duration_hours: null,
     });
   });
 
-  it("uses only server-computed route distance and ETA for fare inputs", async () => {
+  it("keeps route ETA informational and never passes it as contracted rental duration", async () => {
     const routeA = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 0.3 });
     const routeB = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 6.5 });
     const { database, rpcCalls } = makeDatabase({
@@ -662,25 +662,22 @@ describe("quote endpoint", () => {
     expect(rpcCalls[0]?.args).toMatchObject({
       p_route_distance_km: 12.4,
       p_rental_distance_km: 12.4,
-      p_rental_duration_hours: 0.52,
+      p_rental_duration_hours: null,
     });
     expect(rpcCalls[1]?.args).toMatchObject({
       p_route_distance_km: 12.4,
       p_route_estimated_duration_hours: expect.any(Number),
       p_rental_distance_km: 12.4,
-      p_rental_duration_hours: expect.any(Number),
+      p_rental_duration_hours: null,
     });
     expect(rpcCalls[0]?.args["p_rental_distance_km"]).toBe(
       rpcCalls[1]?.args["p_rental_distance_km"],
     );
-    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).not.toBe(
+    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).toBe(
       rpcCalls[1]?.args["p_rental_duration_hours"],
     );
     expect(rpcCalls[0]?.args["p_route_estimated_duration_hours"]).not.toBe(
       rpcCalls[1]?.args["p_route_estimated_duration_hours"],
-    );
-    expect(rpcCalls[0]?.args["p_rental_duration_hours"]).not.toBe(
-      rpcCalls[1]?.args["p_rental_duration_hours"],
     );
   });
 
@@ -738,6 +735,47 @@ describe("quote endpoint", () => {
     expect(rpcCalls[0]?.args).not.toHaveProperty("p_estimated_duration_hours");
   });
 
+  it("allows an India-wide outstation destination without a destination city or catalog location", async () => {
+    const resolver = vi.fn().mockResolvedValue({ distanceKm: 280, durationHours: 4 });
+    const { database, rpcCalls } = makeDatabase({
+      rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
+    });
+    const outstationRequest = {
+      ...quotePayload,
+      tripType: "outstation",
+      packageTier: "outstation",
+      destinationCityId: undefined,
+      destinationLocationId: undefined,
+    };
+
+    const response = await handleCreateQuote(
+      new Request("https://site.test/api/v1/quotes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(outstationRequest),
+      }),
+      database,
+      resolver,
+    );
+
+    expect(response.status).toBe(422);
+    expect(resolver).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tripType: "outstation",
+        originCityId: quotePayload.originCityId,
+        destinationAddress: quotePayload.destinationAddress,
+      }),
+      database,
+    );
+    const routeInput = resolver.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(routeInput).not.toHaveProperty("destinationCityId");
+    expect(rpcCalls[0]?.args).toMatchObject({
+      p_destination_city_id: null,
+      p_destination_location_id: null,
+      p_route_distance_km: 280,
+    });
+  });
+
   it("fails closed when a custom address cannot be validated without creating a quote", async () => {
     const resolver = vi.fn().mockRejectedValue(new Error("private provider detail"));
     const { database, calls, rpcCalls } = makeDatabase();
@@ -789,7 +827,7 @@ describe("quote endpoint", () => {
     expect(rpcCalls.map((call) => call.name)).toEqual(["create_booking_quote_from_addresses"]);
     expect(rpcCalls[0]?.args).toMatchObject({
       p_rental_distance_km: 12.4,
-      p_rental_duration_hours: 0.81,
+      p_rental_duration_hours: null,
     });
   });
 
@@ -833,7 +871,7 @@ describe("quote endpoint", () => {
     expect(response.status).toBe(422);
     expect(rpcCalls[0]?.args).toMatchObject({
       p_route_estimated_duration_hours: 0.81,
-      p_rental_duration_hours: 0.81,
+      p_rental_duration_hours: null,
       p_rental_distance_km: 12.4,
     });
   });

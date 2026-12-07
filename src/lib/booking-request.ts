@@ -4,8 +4,8 @@ export type ServerQuoteRequest = {
   originCityId: string;
   originAddress: string;
   originLocationId?: string;
-  destinationCityId: string;
-  destinationAddress: string;
+  destinationCityId?: string;
+  destinationAddress?: string;
   destinationLocationId?: string;
   pickupAt: string;
   vehicleCategoryId: string;

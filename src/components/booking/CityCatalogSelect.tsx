@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { cityDisplayName, filterSupportedCities } from "@/lib/booking-selection";
 import type { SupportedCity } from "@/lib/booking-catalog";
 import { useSiteLanguage } from "@/lib/site-language";
@@ -21,6 +21,7 @@ export function CityCatalogSelect({
   const { t } = useSiteLanguage();
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const filtered = useMemo(() => filterSupportedCities(cities, query), [cities, query]);
   const selected = cities.find((city) => city.id === selectedCityId);
 
@@ -32,18 +33,32 @@ export function CityCatalogSelect({
       <div
         className="relative"
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+            // iOS Safari often reports no relatedTarget when a suggestion is tapped.
+            // Defer closing so the option's click can select the city first.
+            blurTimer.current = setTimeout(() => setOpen(false), 120);
+          }
         }}
       >
         <input
           id="booking-city-search"
-          type="search"
+          name="booking-city-search"
+          type="text"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="words"
+          spellCheck={false}
+          inputMode="search"
+          enterKeyHint="search"
           value={open ? query : selected ? cityDisplayName(selected) : query}
           disabled={loading || Boolean(error)}
-          placeholder={loading ? t("Loading supported cities…") : t("Search supported Indian cities")}
+          placeholder={
+            loading ? t("Loading supported cities…") : t("Search supported Indian cities")
+          }
           aria-expanded={open}
           aria-controls="booking-city-options"
           onFocus={() => {
+            if (blurTimer.current) clearTimeout(blurTimer.current);
             setQuery("");
             setOpen(true);
           }}
@@ -51,14 +66,14 @@ export function CityCatalogSelect({
             setQuery(event.target.value);
             setOpen(true);
           }}
-          className="w-full border border-border bg-background px-4 py-4 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+          className="min-w-0 max-w-full w-full border border-border bg-background px-4 py-4 text-base text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
         />
         {open ? (
           <div
             id="booking-city-options"
             role="listbox"
             aria-label={t("Supported Indian cities")}
-            className="absolute z-40 mt-1 max-h-72 w-full overflow-y-auto border border-border bg-charcoal shadow-2xl"
+            className="absolute z-40 mt-1 max-h-56 w-full overflow-y-auto border border-border bg-charcoal shadow-2xl sm:max-h-72"
           >
             {filtered.length ? (
               filtered.map((city) => (
@@ -68,6 +83,7 @@ export function CityCatalogSelect({
                   aria-selected={city.id === selectedCityId}
                   key={city.id}
                   onClick={() => {
+                    if (blurTimer.current) clearTimeout(blurTimer.current);
                     onSelect(city.id);
                     setQuery("");
                     setOpen(false);

@@ -189,3 +189,14 @@
   .reveal { opacity: 1; transform: none; transition: none; }
   .animate-slow-zoom, .arc-draw, .pulse-ring { animation: none; stroke-dashoffset: 0; }
 }
+
+@media (max-width: 40rem) {
+  #booking-flow input,
+  #booking-flow select,
+  #booking-flow textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    max-width: 100%;
+    font-size: 16px;
+  }
+}

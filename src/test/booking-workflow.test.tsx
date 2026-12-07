@@ -7,7 +7,33 @@ vi.mock("@/components/booking/BookingRouteMap", () => ({
 }));
 
 vi.mock("@/lib/map/geocoding", () => ({
-  defaultGeocodingProvider: { search: vi.fn().mockResolvedValue([]) },
+  defaultGeocodingProvider: {
+    search: vi.fn(async (query: string) => {
+      if (/Bandra/i.test(query)) {
+        return [{
+          id: "geo-bkc",
+          name: "Bandra Kurla Complex (BKC)",
+          placeFormatted: "Mumbai, Maharashtra, India",
+          city: "Mumbai",
+          state: "Maharashtra",
+          country: "India",
+          coordinates: [72.865725, 19.067115] as [number, number],
+        }];
+      }
+      if (/Terminal 1/i.test(query)) {
+        return [{
+          id: "geo-terminal-1",
+          name: "Mumbai Airport Terminal 1",
+          placeFormatted: "Mumbai, Maharashtra, India",
+          city: "Mumbai",
+          state: "Maharashtra",
+          country: "India",
+          coordinates: [72.855744, 19.092617] as [number, number],
+        }];
+      }
+      return [];
+    }),
+  },
 }));
 
 const cityRows = [
@@ -65,17 +91,17 @@ describe("customer booking workflow", () => {
       if (!BookingPage) throw new Error("The booking route component is missing.");
       render(<BookingPage />);
 
-      const cityInput = screen.getByRole("searchbox", { name: "City" });
+      const cityInput = screen.getByRole("textbox", { name: "City" });
       fireEvent.focus(cityInput);
       fireEvent.click(await screen.findByRole("option", { name: "Mumbai" }));
       fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
       fireEvent.click(screen.getByRole("button", { name: "Continue to journey" }));
 
       const pickup = await screen.findByRole("combobox", { name: "From (Pickup)" });
-      fireEvent.focus(pickup);
+      fireEvent.change(pickup, { target: { value: "Bandra Kurla Complex" } });
       fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex/ }));
       const destination = screen.getByRole("combobox", { name: "To (Dropoff)" });
-      fireEvent.focus(destination);
+      fireEvent.change(destination, { target: { value: "Mumbai Airport Terminal 1" } });
       fireEvent.click(await screen.findByRole("option", { name: /Mumbai Airport Terminal 1/ }));
 
       const date = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -115,7 +141,7 @@ describe("customer booking workflow", () => {
     if (!BookingPage) throw new Error("The booking route component is missing.");
     render(<BookingPage />);
 
-    const cityInput = await screen.findByRole("searchbox", { name: "City" });
+    const cityInput = await screen.findByRole("textbox", { name: "City" });
     fireEvent.focus(cityInput);
     const cityList = await screen.findByRole("listbox", { name: "Supported Indian cities" });
     const cityOptions = within(cityList).getAllByRole("option");
@@ -151,12 +177,12 @@ describe("customer booking workflow", () => {
     expect(screen.getByRole("region", { name: "Interactive route map" })).toBeInTheDocument();
 
     const pickupInput = screen.getByRole("combobox", { name: "From (Pickup)" });
-    fireEvent.focus(pickupInput);
+    fireEvent.change(pickupInput, { target: { value: "Bandra Kurla Complex" } });
     fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex \(BKC\)/ }));
     expect(pickupInput).toHaveValue("Bandra Kurla Complex (BKC)");
 
     const destinationInput = screen.getByRole("combobox", { name: "To (Dropoff)" });
-    fireEvent.focus(destinationInput);
+    fireEvent.change(destinationInput, { target: { value: "Mumbai Airport Terminal 1" } });
     fireEvent.click(await screen.findByRole("option", { name: /Mumbai Airport Terminal 1/ }));
     expect(destinationInput).toHaveValue("Mumbai Airport Terminal 1");
 
@@ -167,7 +193,7 @@ describe("customer booking workflow", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: "Edit ride selection" }));
-    expect(await screen.findByRole("searchbox", { name: "City" })).toHaveValue("Mumbai");
+    expect(await screen.findByRole("textbox", { name: "City" })).toHaveValue("Mumbai");
     await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
     expect(screen.getByText("3 passengers")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Sedan\b/ })).toHaveAttribute(

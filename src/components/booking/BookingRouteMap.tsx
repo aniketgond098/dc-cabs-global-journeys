@@ -165,6 +165,17 @@ export function BookingRouteMap({
     if (!center) return;
 
     routeAbortRef.current?.abort();
+    const routeAbort = new AbortController();
+    routeAbortRef.current = routeAbort;
+    const routePromise =
+      pickupCoordinates && destinationCoordinates
+        ? routingProvider
+            .getRoute(pickupCoordinates, destinationCoordinates, routeAbort.signal, stopCoordinates)
+            .then(
+              (estimate) => ({ estimate }),
+              (error: unknown) => ({ error }),
+            )
+        : null;
 
     const applyMarkersAndRoute = (
       map: import("maplibre-gl").Map,
@@ -208,15 +219,13 @@ export function BookingRouteMap({
         destinationMarkerRef.current = null;
       }
 
-      // If both pickup and destination are provided, compute route
-      if (pickupCoordinates && destinationCoordinates) {
-        const routeAbort = new AbortController();
-        routeAbortRef.current = routeAbort;
-
-        routingProvider
-          .getRoute(pickupCoordinates, destinationCoordinates, routeAbort.signal, stopCoordinates)
-          .then((estimate) => {
+      // Start routing while MapLibre loads; render the route as soon as both are ready.
+      if (routePromise) {
+        routePromise
+          .then((result) => {
             if (disposed || routeAbort.signal.aborted) return;
+            if ("error" in result) throw result.error;
+            const { estimate } = result;
 
             const existingSource =
               typeof map.getSource === "function"

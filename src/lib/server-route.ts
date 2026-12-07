@@ -17,10 +17,11 @@ type LocationRow = {
 type Coordinate = [number, number];
 export type ServerRouteMetrics = { distanceKm: number; durationHours: number };
 export type RouteResolutionInput = {
+  tripType: "local" | "airport_transfer" | "outstation";
   originCityId: string;
   originLocationId?: string;
   originAddress: string;
-  destinationCityId: string;
+  destinationCityId?: string;
   destinationLocationId?: string;
   destinationAddress: string;
 };
@@ -54,9 +55,25 @@ async function geocodeAddress(
   city: CityRow,
   fetcher: typeof fetch,
 ): Promise<Coordinate> {
-  const query = `${address}, ${city.name}, India`;
+  const normalizedAddress = normalize(address);
+  const normalizedContext = address.split(",").slice(1).map(normalize);
+  const normalizedSelectedCity = normalize(city.name);
+  const cityAlreadyPresent = normalizedContext.some((part) =>
+    part.includes(normalizedSelectedCity) ||
+    (normalizedSelectedCity === "bengaluru" && part.includes("bangalore")) ||
+    (normalizedSelectedCity === "bangalore" && part.includes("bengaluru")) ||
+    (normalizedSelectedCity === "delhi" && part.includes("new delhi")),
+  );
+  const query = [address, cityAlreadyPresent ? null : city.name, normalizedAddress.includes("india") ? null : "India"]
+    .filter(Boolean)
+    .join(", ");
   const url = new URL("https://photon.komoot.io/api/");
-  url.search = new URLSearchParams({ q: query, limit: "3", lang: "en" }).toString();
+  url.search = new URLSearchParams({
+    q: query,
+    limit: "3",
+    lang: "en",
+    countrycode: "IN",
+  }).toString();
   const response = await fetcher(url, {
     headers: { accept: "application/json" },
     signal: AbortSignal.timeout(4000),
@@ -95,6 +112,36 @@ async function geocodeAddress(
   const coordinates = match?.geometry?.coordinates;
   if (!coordinates)
     throw new Error("Address could not be confirmed within the selected service city");
+  return [coordinates[0]!, coordinates[1]!];
+}
+
+async function geocodeIndianAddress(address: string, fetcher: typeof fetch): Promise<Coordinate> {
+  const url = new URL("https://photon.komoot.io/api/");
+  url.search = new URLSearchParams({
+    q: normalize(address).includes("india") ? address : `${address}, India`,
+    limit: "5",
+    lang: "en",
+    countrycode: "IN",
+  }).toString();
+  const response = await fetcher(url, {
+    headers: { accept: "application/json" },
+    signal: AbortSignal.timeout(4000),
+  });
+  if (!response.ok) throw new Error("Address lookup is temporarily unavailable");
+  const body = (await response.json()) as {
+    features?: {
+      properties?: { country?: string };
+      geometry?: { coordinates?: number[] };
+    }[];
+  };
+  const coordinates = body.features
+    ?.filter((feature) => normalize(feature.properties?.country ?? "") === "india")
+    .map((feature) => feature.geometry?.coordinates)
+    .find(
+      (point): point is number[] =>
+        Array.isArray(point) && point.length === 2 && point.every(Number.isFinite),
+    );
+  if (!coordinates) throw new Error("Outstation destination must resolve to a location in India");
   return [coordinates[0]!, coordinates[1]!];
 }
 
@@ -138,19 +185,22 @@ export async function resolveServerRoute(
   if (input.originAddress.length > 500 || input.destinationAddress.length > 500) {
     throw new Error("Address exceeds the maximum supported length");
   }
-  const [originCity, destinationCity] = await Promise.all([
-    loadActiveCity(database, input.originCityId),
-    loadActiveCity(database, input.destinationCityId),
-  ]);
+  const originCity = await loadActiveCity(database, input.originCityId);
+  const destinationCity =
+    input.tripType === "outstation"
+      ? null
+      : await loadActiveCity(database, input.destinationCityId ?? input.originCityId);
   const [origin, destination] = await Promise.all([
     resolveEndpoint(database, originCity, input.originAddress, input.originLocationId, fetcher),
-    resolveEndpoint(
-      database,
-      destinationCity,
-      input.destinationAddress,
-      input.destinationLocationId,
-      fetcher,
-    ),
+    input.tripType === "outstation"
+      ? geocodeIndianAddress(input.destinationAddress, fetcher)
+      : resolveEndpoint(
+          database,
+          destinationCity!,
+          input.destinationAddress,
+          input.destinationLocationId,
+          fetcher,
+        ),
   ]);
   const routeUrl = `https://router.project-osrm.org/route/v1/driving/${origin[0]},${origin[1]};${destination[0]},${destination[1]}`;
   const url = new URL(routeUrl);
