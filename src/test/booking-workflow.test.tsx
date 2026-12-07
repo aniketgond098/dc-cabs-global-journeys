@@ -97,7 +97,19 @@ describe("customer booking workflow", () => {
       fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
       fireEvent.click(screen.getByRole("button", { name: "Continue to journey" }));
 
+      const packageHeading = await screen.findByText("Local rental package");
       const pickup = await screen.findByRole("combobox", { name: "From (Pickup)" });
+      expect(
+        Boolean(packageHeading.compareDocumentPosition(pickup) & Node.DOCUMENT_POSITION_FOLLOWING),
+      ).toBe(true);
+      const eightHourPackage = screen.getByRole("button", {
+        name: "Local Rental – 8 Hours / 80 KM",
+      });
+      fireEvent.click(eightHourPackage);
+      expect(screen.getByText(/For this pickup-only request/)).toBeInTheDocument();
+      expect(screen.queryByRole("combobox", { name: "To (Dropoff)" })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Local Rental – 4 Hours / 40 KM" }));
+
       fireEvent.change(pickup, { target: { value: "Bandra Kurla Complex" } });
       fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex/ }));
       const destination = screen.getByRole("combobox", { name: "To (Dropoff)" });

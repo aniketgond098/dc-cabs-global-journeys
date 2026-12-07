@@ -611,6 +611,42 @@ describe("quote endpoint", () => {
     expect(calls.some((call) => call.from === "quotes")).toBe(false);
   });
 
+  it("sends pickup-only local 8-hour requests without route or destination inputs", async () => {
+    const resolver = vi.fn();
+    const { database, rpcCalls } = makeDatabase({
+      rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
+    });
+    const response = await handleCreateQuote(
+      new Request("https://site.test/api/v1/quotes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...quotePayload,
+          packageTier: "8hr_80km",
+          destinationCityId: undefined,
+          destinationLocationId: undefined,
+          destinationAddress: undefined,
+        }),
+      }),
+      database,
+      resolver,
+    );
+
+    expect(response.status).toBe(422);
+    expect(resolver).not.toHaveBeenCalled();
+    expect(rpcCalls[0]?.args).toMatchObject({
+      p_trip_type: "local",
+      p_package_tier: "8hr_80km",
+      p_destination_city_id: null,
+      p_destination_location_id: null,
+      p_destination_address: null,
+      p_route_distance_km: null,
+      p_route_estimated_duration_hours: null,
+      p_rental_distance_km: null,
+      p_rental_duration_hours: null,
+    });
+  });
+
   it("prices airport requests from the server route without requiring browser duration", async () => {
     const airportLocationId = "00000000-0000-4000-8000-000000000099";
     const resolver = vi.fn().mockResolvedValue({

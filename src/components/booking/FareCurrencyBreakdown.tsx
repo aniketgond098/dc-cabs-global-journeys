@@ -6,11 +6,15 @@ import { useSiteLanguage } from "@/lib/site-language";
 
 type FareLine = [string, number | string | null];
 
-function money(value: unknown, currency: string, locale: string) {
+function money(value: unknown, currency: string, locale: string, wholeUnits = false) {
   if (value === null || value === undefined || value === "") return "—";
   const amount = Number(value);
   if (!Number.isFinite(amount)) return "—";
-  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(amount);
+  return new Intl.NumberFormat(locale, {
+    style: "currency",
+    currency,
+    ...(wholeUnits ? { minimumFractionDigits: 0, maximumFractionDigits: 0 } : {}),
+  }).format(amount);
 }
 
 function titleForComponent(value: string) {
@@ -101,7 +105,9 @@ export function FareCurrencyBreakdown({
   const formatAmount = (value: number | string | null) => {
     if (currency === quoteCurrency) return money(value, quoteCurrency, locale);
     if (!converted) return money(value, quoteCurrency, locale);
-    return money(Number(value) * exchangeRate.rate, currency, locale);
+    const convertedAmount = Number(value) * exchangeRate.rate;
+    const displayAmount = currency === "INR" ? convertedAmount : Math.round(convertedAmount);
+    return money(displayAmount, currency, locale, currency !== "INR");
   };
   const currencyNames = new Intl.DisplayNames([locale], { type: "currency" });
 

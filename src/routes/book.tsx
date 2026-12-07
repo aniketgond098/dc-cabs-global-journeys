@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FareCurrencyBreakdown } from "@/components/booking/FareCurrencyBreakdown";
 import { BookingRouteMap, type RouteEstimate } from "@/components/booking/BookingRouteMap";
 import { calculateTrafficAwareDuration } from "@/lib/map/routing";
+import { formatKilometres } from "@/lib/formatting";
 import { BookingProgress } from "@/components/booking/BookingProgress";
 import { JourneyLocation, LocationSearch } from "@/components/booking/LocationSearch";
 import { PaymentCheckout } from "@/components/booking/PaymentCheckout";
@@ -923,6 +924,51 @@ function BookingPage() {
                   </div>
                 </div>
 
+                {tripType === "local" ? (
+                  <div className="space-y-5">
+                    <div>
+                      <p className="eyebrow mb-3">{t("Local rental package")}</p>
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        {packages.local.map((option) => (
+                          <button
+                            type="button"
+                            key={option.value}
+                            aria-pressed={packageTier === option.value}
+                            onClick={() => {
+                              setPackageTier(option.value);
+                              if (option.value === "8hr_80km") {
+                                setDestination(null);
+                                setStops([]);
+                                setRouteEstimate(null);
+                              }
+                              invalidateQuote();
+                            }}
+                            className={`border px-4 py-4 text-xs font-semibold uppercase tracking-wider transition ${packageTier === option.value ? "border-primary bg-surface" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
+                          >
+                            {t(option.label)}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+                        {packageTier === "8hr_80km"
+                          ? t(
+                              "For this pickup-only request, only the garage-distance charge and applicable tax are collected now. The 8-hour package fare will be confirmed later.",
+                            )
+                          : t(
+                              "The server applies the approved local package and mileage rules to the verified trip. If the billable distance exceeds 80 km, the 8-hour / 80-km package applies, with extras beyond that limit.",
+                            )}
+                      </p>
+                    </div>
+                    {!pickupOnlyLocalEightHour ? (
+                      <p className="border border-border p-3 text-xs leading-relaxed text-muted-foreground">
+                        {t(
+                          "The fare service verifies route distance and estimated drive time on the server. Map values are estimates and are not sent as pricing inputs by your browser.",
+                        )}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
                 <div className="space-y-4">
                   <LocationSearch
                     label={t("From (Pickup)")}
@@ -1054,42 +1100,7 @@ function BookingPage() {
                   )}
                 </div>
 
-                {tripType === "local" && !pickupOnlyLocalEightHour ? (
-                  <div className="space-y-5">
-                    <div>
-                      <p className="eyebrow mb-3">{t("Local rental package")}</p>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {packages.local.map((option) => (
-                          <button
-                            type="button"
-                            key={option.value}
-                            aria-pressed={packageTier === option.value}
-                            onClick={() => {
-                              setPackageTier(option.value);
-                              if (option.value === "8hr_80km") {
-                                setDestination(null);
-                                setStops([]);
-                                setRouteEstimate(null);
-                              }
-                              invalidateQuote();
-                            }}
-                            className={`border px-4 py-4 text-xs font-semibold uppercase tracking-wider transition ${packageTier === option.value ? "border-primary bg-surface" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
-                          >
-                            {t(option.label)}
-                          </button>
-                        ))}
-                      </div>
-                      <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                        {packageTier === "8hr_80km"
-                          ? t("For this pickup-only request, only the garage-distance charge and applicable tax are collected now. The 8-hour package fare will be confirmed later.")
-                          : t("The server applies the approved local package and mileage rules to the verified trip. If the billable distance exceeds 80 km, the 8-hour / 80-km package applies, with extras beyond that limit.")}
-                      </p>
-                    </div>
-                    <p className="border border-border p-3 text-xs leading-relaxed text-muted-foreground">
-                      {t("The fare service verifies route distance and estimated drive time on the server. Map values are estimates and are not sent as pricing inputs by your browser.")}
-                    </p>
-                  </div>
-                ) : tripType === "airport_transfer" ? (
+                {tripType === "airport_transfer" ? (
                   <p className="border border-border p-3 text-xs leading-relaxed text-muted-foreground">
                     {t("The server selects the 4-hour / 40-km or 8-hour / 80-km transfer package from the verified route, then calculates any excess distance and estimated drive time.")}
                   </p>
@@ -1202,8 +1213,11 @@ function BookingPage() {
                     </div>
                     <div className="text-left sm:text-right">
                       <p className="text-sm font-semibold">
-                        {routeEstimate.distanceKm.toFixed(1)} {t("km")}{" "}
-                        <span className="px-2 font-normal text-muted-foreground">·</span>{" "}
+                        {formatKilometres(
+                          routeEstimate.distanceKm,
+                          homeLanguages[language].htmlLang,
+                        )}{" "}
+                        {t("km")} <span className="px-2 font-normal text-muted-foreground">·</span>{" "}
                         <span>
                           {t("ETA")} {" "}
                           {(() => {
@@ -1353,7 +1367,7 @@ function BookingPage() {
                     label={t("Route-based package inputs")}
                     value={
                       routeEstimate
-                        ? `${routeEstimate.distanceKm.toFixed(1)} km · ${Math.round((trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours) * 60)} ${t("estimated minutes")}`
+                        ? `${formatKilometres(routeEstimate.distanceKm, homeLanguages[language].htmlLang)} km · ${Math.round((trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours) * 60)} ${t("estimated minutes")}`
                         : t("Waiting for the route estimate")
                     }
                     onEdit={() => setStep(1)}
@@ -1363,7 +1377,7 @@ function BookingPage() {
                   label={t("Driving route estimate")}
                   value={
                     routeEstimate
-                      ? `${routeEstimate.distanceKm.toFixed(1)} km · ${t("estimated")} ${Math.round(routeEstimate.durationHours * 60)} ${t("min drive")}`
+                      ? `${formatKilometres(routeEstimate.distanceKm, homeLanguages[language].htmlLang)} km · ${t("estimated")} ${Math.round(routeEstimate.durationHours * 60)} ${t("min drive")}`
                       : t("Unavailable")
                   }
                   onEdit={() => setStep(1)}
@@ -1557,8 +1571,9 @@ function BookingPage() {
                 <p className="mt-3 text-sm">{enquiryRoute}</p>
                 {routeEstimate && !pickupOnlyLocalEightHour ? (
                   <p className="mt-2 text-xs text-muted-foreground">
-                    {routeEstimate.distanceKm.toFixed(1)} km · {t("Estimated drive time:")}{" "}
-                    {Math.round(routeEstimate.durationHours * 60)} {t("min")}
+                    {formatKilometres(routeEstimate.distanceKm, homeLanguages[language].htmlLang)}{" "}
+                    km · {t("Estimated drive time:")} {Math.round(routeEstimate.durationHours * 60)}{" "}
+                    {t("min")}
                   </p>
                 ) : null}
               </div>
@@ -1987,7 +2002,7 @@ function QuotePanel({
   expired: boolean;
   onRefresh: () => void;
 }) {
-  const { t } = useSiteLanguage();
+  const { language, t } = useSiteLanguage();
   if (!quote)
     return (
       <div className="self-start border border-border bg-charcoal p-6">
@@ -2056,7 +2071,11 @@ function QuotePanel({
             <div className="flex justify-between">
               <span>{t("Route estimate:")}</span>
               <span className="font-medium text-foreground">
-                {inputs["routeEstimateDistanceKm"]} {t("km")}
+                {formatKilometres(
+                  inputs["routeEstimateDistanceKm"],
+                  homeLanguages[language].htmlLang,
+                )}{" "}
+                {t("km")}
               </span>
             </div>
           ) : null}
@@ -2074,14 +2093,21 @@ function QuotePanel({
             inputs["routeEstimateDistanceKm"] == null) ? (
             <div className="flex justify-between">
               <span>{t("Billable distance:")}</span>
-              <span className="font-medium text-foreground">{inputs["billableDistanceKm"]} {t("km")}</span>
+              <span className="font-medium text-foreground">
+                {formatKilometres(inputs["billableDistanceKm"], homeLanguages[language].htmlLang)}{" "}
+                {t("km")}
+              </span>
             </div>
           ) : null}
           {inputs?.["billableRentalDistanceKm"] != null ? (
             <div className="flex justify-between">
               <span>{t("Total planned rental itinerary:")}</span>
               <span className="font-medium text-foreground">
-                {inputs["billableRentalDistanceKm"]} {t("km")}
+                {formatKilometres(
+                  inputs["billableRentalDistanceKm"],
+                  homeLanguages[language].htmlLang,
+                )}{" "}
+                {t("km")}
               </span>
             </div>
           ) : null}
