@@ -9,13 +9,19 @@ type CityRow = {
 type LocationRow = {
   id: string;
   city_id: string;
+  kind?: string;
   name: string;
   address: string | null;
   latitude: number | string | null;
   longitude: number | string | null;
 };
 type Coordinate = [number, number];
-export type ServerRouteMetrics = { distanceKm: number; durationHours: number };
+export type ServerRouteMetrics = {
+  distanceKm: number;
+  durationHours: number;
+  originAirportLocationId?: string;
+  destinationAirportLocationId?: string;
+};
 export type RouteResolutionInput = {
   tripType: "local" | "airport_transfer" | "outstation";
   originCityId: string;
@@ -54,7 +60,7 @@ async function geocodeAddress(
   address: string,
   city: CityRow,
   fetcher: typeof fetch,
-): Promise<Coordinate> {
+): Promise<{ coordinates: Coordinate; isAirport: boolean }> {
   const normalizedAddress = normalize(address);
   const normalizedContext = address.split(",").slice(1).map(normalize);
   const normalizedSelectedCity = normalize(city.name);
@@ -81,12 +87,19 @@ async function geocodeAddress(
   if (!response.ok) throw new Error("Address lookup is temporarily unavailable");
   const body = (await response.json()) as {
     features?: {
-      properties?: { city?: string; district?: string; state?: string; country?: string };
+      properties?: {
+        city?: string;
+        district?: string;
+        state?: string;
+        country?: string;
+        osm_key?: string;
+        osm_value?: string;
+      };
       geometry?: { coordinates?: number[] };
     }[];
   };
   const cityName = normalize(city.name);
-  const match = body.features?.find((feature) => {
+  const matches = body.features?.filter((feature) => {
     const props = feature.properties;
     const coordinate = feature.geometry?.coordinates;
     const returnedCity = normalize([props?.city, props?.district].filter(Boolean).join(" "));
@@ -109,11 +122,63 @@ async function geocodeAddress(
       coordinate.every(Number.isFinite)
     );
   });
+  const requestedAirport = /\bairport\b/i.test(address);
+  const match = requestedAirport
+    ? (matches?.find((feature) => isAirportFeature(feature.properties)) ?? matches?.[0])
+    : matches?.[0];
   const coordinates = match?.geometry?.coordinates;
   if (!coordinates)
     throw new Error("Address could not be confirmed within the selected service city");
-  return [coordinates[0]!, coordinates[1]!];
+  return {
+    coordinates: [coordinates[0]!, coordinates[1]!],
+    isAirport: isAirportFeature(match?.properties),
+  };
 }
+
+function isAirportFeature(properties: { osm_key?: string; osm_value?: string } | undefined) {
+  const key = normalize(properties?.osm_key ?? "");
+  const value = normalize(properties?.osm_value ?? "");
+  return key === "aeroway" && ["aerodrome", "terminal", "airport"].includes(value);
+}
+
+function distanceKm(first: Coordinate, second: Coordinate) {
+  const radians = (degrees: number) => (degrees * Math.PI) / 180;
+  const [firstLon, firstLat] = first;
+  const [secondLon, secondLat] = second;
+  const latitudeDelta = radians(secondLat - firstLat);
+  const longitudeDelta = radians(secondLon - firstLon);
+  const a =
+    Math.sin(latitudeDelta / 2) ** 2 +
+    Math.cos(radians(firstLat)) * Math.cos(radians(secondLat)) * Math.sin(longitudeDelta / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
+async function findNearestAirportLocation(
+  database: BookingDatabase,
+  cityId: string,
+  coordinates: Coordinate,
+): Promise<string | undefined> {
+  const { data, error } = await database
+    .from("locations")
+    .select("id,city_id,kind,name,address,latitude,longitude")
+    .eq("city_id", cityId)
+    .eq("kind", "airport")
+    .eq("is_active", true);
+  if (error) throw error;
+  const airports = (data ?? []) as unknown as LocationRow[];
+  let nearest: { id: string; distance: number } | undefined;
+  for (const airport of airports) {
+    if (airport.latitude === null || airport.longitude === null) continue;
+    const longitude = Number(airport.longitude);
+    const latitude = Number(airport.latitude);
+    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue;
+    const distance = distanceKm(coordinates, [longitude, latitude]);
+    if (!nearest || distance < nearest.distance) nearest = { id: airport.id, distance };
+  }
+  return nearest?.id;
+}
+
+type ResolvedEndpoint = { coordinates: Coordinate; airportLocationId?: string };
 
 async function geocodeIndianAddress(address: string, fetcher: typeof fetch): Promise<Coordinate> {
   const url = new URL("https://photon.komoot.io/api/");
@@ -151,11 +216,11 @@ async function resolveEndpoint(
   address: string,
   locationId: string | undefined,
   fetcher: typeof fetch,
-): Promise<Coordinate> {
+): Promise<ResolvedEndpoint> {
   if (locationId) {
     const { data, error } = await database
       .from("locations")
-      .select("id,city_id,name,address,latitude,longitude")
+      .select("id,city_id,kind,name,address,latitude,longitude")
       .eq("id", locationId)
       .eq("city_id", city.id)
       .eq("is_active", true)
@@ -166,15 +231,31 @@ async function resolveEndpoint(
     if (location.longitude !== null && location.latitude !== null) {
       const longitude = Number(location.longitude);
       const latitude = Number(location.latitude);
-      if (Number.isFinite(longitude) && Number.isFinite(latitude)) return [longitude, latitude];
+      if (Number.isFinite(longitude) && Number.isFinite(latitude)) {
+        return {
+          coordinates: [longitude, latitude],
+          ...(location.kind === "airport" ? { airportLocationId: location.id } : {}),
+        };
+      }
     }
-    return geocodeAddress(
+    const geocoded = await geocodeAddress(
       [location.name, location.address].filter(Boolean).join(", "),
       city,
       fetcher,
     );
+    return {
+      coordinates: geocoded.coordinates,
+      ...(location.kind === "airport" ? { airportLocationId: location.id } : {}),
+    };
   }
-  return geocodeAddress(address, city, fetcher);
+  const geocoded = await geocodeAddress(address, city, fetcher);
+  const airportLocationId = geocoded.isAirport
+    ? await findNearestAirportLocation(database, city.id, geocoded.coordinates)
+    : undefined;
+  return {
+    coordinates: geocoded.coordinates,
+    ...(airportLocationId ? { airportLocationId } : {}),
+  };
 }
 
 export async function resolveServerRoute(
@@ -193,7 +274,9 @@ export async function resolveServerRoute(
   const [origin, destination] = await Promise.all([
     resolveEndpoint(database, originCity, input.originAddress, input.originLocationId, fetcher),
     input.tripType === "outstation"
-      ? geocodeIndianAddress(input.destinationAddress, fetcher)
+      ? geocodeIndianAddress(input.destinationAddress, fetcher).then(
+          (coordinates): ResolvedEndpoint => ({ coordinates }),
+        )
       : resolveEndpoint(
           database,
           destinationCity!,
@@ -202,7 +285,7 @@ export async function resolveServerRoute(
           fetcher,
         ),
   ]);
-  const routeUrl = `https://router.project-osrm.org/route/v1/driving/${origin[0]},${origin[1]};${destination[0]},${destination[1]}`;
+  const routeUrl = `https://router.project-osrm.org/route/v1/driving/${origin.coordinates[0]},${origin.coordinates[1]};${destination.coordinates[0]},${destination.coordinates[1]}`;
   const url = new URL(routeUrl);
   url.search = new URLSearchParams({ overview: "false", steps: "false" }).toString();
   const response = await fetcher(url, {
@@ -225,5 +308,12 @@ export async function resolveServerRoute(
   ) {
     throw new Error("No validated road route is available for these addresses");
   }
-  return { distanceKm: route.distance! / 1000, durationHours: route.duration! / 3600 };
+  return {
+    distanceKm: route.distance! / 1000,
+    durationHours: route.duration! / 3600,
+    ...(origin.airportLocationId ? { originAirportLocationId: origin.airportLocationId } : {}),
+    ...(destination.airportLocationId
+      ? { destinationAirportLocationId: destination.airportLocationId }
+      : {}),
+  };
 }

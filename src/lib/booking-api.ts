@@ -790,7 +790,9 @@ export async function handleCreateQuote(
       p_trip_type: input.tripType,
       p_package_tier: input.packageTier,
       p_origin_city_id: input.originCityId,
-      p_origin_location_id: input.originLocationId ?? null,
+      p_origin_location_id:
+        input.originLocationId ??
+        (input.tripType === "airport_transfer" ? (route?.originAirportLocationId ?? null) : null),
       p_origin_address: input.originAddress,
       p_destination_city_id:
         input.tripType === "outstation"
@@ -801,8 +803,11 @@ export async function handleCreateQuote(
       p_destination_location_id:
         input.tripType === "outstation" || pickupOnlyLocalEightHour
           ? null
-          : (input.destinationLocationId ?? null),
-      p_destination_address: pickupOnlyLocalEightHour ? null : input.destinationAddress ?? null,
+          : (input.destinationLocationId ??
+            (input.tripType === "airport_transfer"
+              ? (route?.destinationAirportLocationId ?? null)
+              : null)),
+      p_destination_address: pickupOnlyLocalEightHour ? null : (input.destinationAddress ?? null),
       p_pickup_at: input.pickupAt,
       p_vehicle_category_id: input.vehicleCategoryId,
       p_vehicle_model: input.vehicleModel,

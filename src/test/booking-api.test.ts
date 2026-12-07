@@ -612,7 +612,12 @@ describe("quote endpoint", () => {
   });
 
   it("prices airport requests from the server route without requiring browser duration", async () => {
-    const resolver = vi.fn().mockResolvedValue({ distanceKm: 12.4, durationHours: 0.6 });
+    const airportLocationId = "00000000-0000-4000-8000-000000000099";
+    const resolver = vi.fn().mockResolvedValue({
+      distanceKm: 12.4,
+      durationHours: 0.6,
+      destinationAirportLocationId: airportLocationId,
+    });
     const { database, rpcCalls } = makeDatabase({
       rpc: async () => ({ data: [{ result_status: "ONLINE_PRICING_UNAVAILABLE" }], error: null }),
     });
@@ -620,6 +625,8 @@ describe("quote endpoint", () => {
       ...quotePayload,
       tripType: "airport_transfer",
       packageTier: "airport_transfer",
+      originLocationId: undefined,
+      destinationLocationId: undefined,
     };
     const response = await handleCreateQuote(
       new Request("https://site.test/api/v1/quotes", {
@@ -637,6 +644,7 @@ describe("quote endpoint", () => {
       p_route_estimated_duration_hours: 0.81,
       p_rental_distance_km: 12.4,
       p_rental_duration_hours: null,
+      p_destination_location_id: airportLocationId,
     });
   });
 

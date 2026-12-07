@@ -9,7 +9,7 @@ const city = {
   countries: { iso2: "IN", is_active: true },
 };
 
-function cityDatabase(data: unknown = city) {
+function cityDatabase(data: unknown = city, locations: unknown[] = []) {
   const calls: string[] = [];
   const database = {
     from(table: string) {
@@ -18,6 +18,10 @@ function cityDatabase(data: unknown = city) {
       builder["select"] = () => builder;
       builder["eq"] = () => builder;
       builder["maybeSingle"] = async () => ({ data, error: null });
+      builder["then"] = (resolve: (value: { data: unknown[]; error: null }) => unknown) =>
+        Promise.resolve({ data: table === "locations" ? locations : [], error: null }).then(
+          resolve,
+        );
       return builder;
     },
   };
@@ -62,6 +66,72 @@ describe("server-side address routing", () => {
     const routeUrl = new URL(String(fetcher.mock.calls[2]?.[0]));
     expect(routeUrl.pathname).toContain("72.85,19.1;72.87,19.1");
     expect(fetcher.mock.calls[0]?.[1]?.signal).toBeDefined();
+  });
+
+  it("maps a geocoded airport to a real active airport catalog ID for fare validation", async () => {
+    const airportId = "00000000-0000-4000-8000-000000000099";
+    const airport = {
+      id: airportId,
+      city_id: city.id,
+      kind: "airport",
+      name: "Mumbai Airport Terminal 2",
+      address: null,
+      latitude: 19.097777,
+      longitude: 72.874347,
+    };
+    const { database } = cityDatabase(city, [airport]);
+    const photonResult = (feature: {
+      name: string;
+      coordinates: [number, number];
+      osmKey?: string;
+      osmValue?: string;
+    }) =>
+      new Response(
+        JSON.stringify({
+          features: [
+            {
+              properties: {
+                name: feature.name,
+                city: "Mumbai",
+                country: "India",
+                ...(feature.osmKey ? { osm_key: feature.osmKey } : {}),
+                ...(feature.osmValue ? { osm_value: feature.osmValue } : {}),
+              },
+              geometry: { coordinates: feature.coordinates },
+            },
+          ],
+        }),
+      );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(photonResult({ name: "Thakur Complex", coordinates: [72.872, 19.21] }))
+      .mockResolvedValueOnce(
+        photonResult({
+          name: "Chhatrapati Shivaji Maharaj International Airport",
+          coordinates: [72.874, 19.098],
+          osmKey: "aeroway",
+          osmValue: "aerodrome",
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: "Ok", routes: [{ distance: 18000, duration: 2400 }] })),
+      );
+
+    await expect(
+      resolveServerRoute(
+        {
+          ...input,
+          tripType: "airport_transfer",
+          originAddress: "Thakur Complex, Mumbai, India",
+          destinationAddress: "Mumbai Airport, Mumbai, India",
+        },
+        database,
+        fetcher,
+      ),
+    ).resolves.toMatchObject({
+      distanceKm: 18,
+      destinationAirportLocationId: airportId,
+    });
   });
 
   it("rejects a geocoder result outside the selected city without requesting a route", async () => {
