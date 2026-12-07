@@ -2,7 +2,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { createBookingPaymentToken } from "@/lib/razorpay";
 import { calculateTrafficAwareDuration } from "@/lib/map/routing";
-import { resolveServerRoute } from "@/lib/server-route";
+import { resolveServerRoute, RouteResolutionError } from "@/lib/server-route";
 import type { RouteResolutionInput, ServerRouteMetrics } from "@/lib/server-route";
 
 export type BookingDatabase = SupabaseClient;
@@ -43,8 +43,7 @@ const QuoteRequestSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
-    const pickupOnlyLocalEightHour =
-      value.tripType === "local" && value.packageTier === "8hr_80km";
+    const pickupOnlyLocalEightHour = value.tripType === "local" && value.packageTier === "8hr_80km";
     if (!pickupOnlyLocalEightHour && !value.destinationAddress) {
       ctx.addIssue({
         code: "custom",
@@ -742,8 +741,7 @@ export async function handleCreateQuote(
   const input = parsed.data;
   try {
     let route: ServerRouteMetrics | null = null;
-    const pickupOnlyLocalEightHour =
-      input.tripType === "local" && input.packageTier === "8hr_80km";
+    const pickupOnlyLocalEightHour = input.tripType === "local" && input.packageTier === "8hr_80km";
     if (!pickupOnlyLocalEightHour) {
       try {
         route = await routeResolver(
@@ -763,16 +761,24 @@ export async function handleCreateQuote(
           database,
         );
       } catch (cause) {
-        if (input.tripType !== "local" || !(input.originLocationId && input.destinationLocationId)) {
+        if (cause instanceof RouteResolutionError && cause.failure === "invalid_city") {
+          return error("invalid_location", "The selected city is not available for booking.", 422);
+        }
+        if (cause instanceof RouteResolutionError && cause.failure === "invalid_location") {
           return error(
             "invalid_location",
-            cause instanceof Error &&
-              cause.message === "Selected city is not an active Indian service city"
-              ? "The selected city is not available for booking."
-              : "The selected addresses could not be verified or routed. Please review them and try again.",
+            "We couldn't match one or both addresses to the selected service area. Check the address or choose a more specific result.",
             422,
           );
         }
+        // Network failures and upstream routing outages are not bad customer
+        // addresses. Keep the quote fail-closed, but let the customer retry
+        // without falsely labeling the location invalid.
+        return error(
+          "online_pricing_unavailable",
+          "Address verification is temporarily unavailable. Please try again shortly.",
+          503,
+        );
       }
     }
     if (!route && !pickupOnlyLocalEightHour) {
@@ -785,7 +791,7 @@ export async function handleCreateQuote(
     const serverEtaHours = route
       ? calculateTrafficAwareDuration(route.distanceKm, route.durationHours, input.pickupAt)
           .trafficDurationHours
-          : null;
+      : null;
     const { data, error: dbError } = await database.rpc("create_booking_quote_from_addresses", {
       p_trip_type: input.tripType,
       p_package_tier: input.packageTier,
@@ -853,12 +859,14 @@ export async function handleCreateQuote(
         },
         DISTANCE_REQUIRED: {
           code: "online_pricing_unavailable",
-          message: "Online pricing needs a validated server-side route distance that is unavailable for this request.",
+          message:
+            "Online pricing needs a validated server-side route distance that is unavailable for this request.",
           status: 422,
         },
         DURATION_REQUIRED: {
           code: "online_pricing_unavailable",
-          message: "Online pricing needs a validated server-side route duration that is unavailable for this request.",
+          message:
+            "Online pricing needs a validated server-side route duration that is unavailable for this request.",
           status: 422,
         },
       };

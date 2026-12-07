@@ -8,6 +8,7 @@ import {
   type BookingDatabase,
 } from "@/lib/booking-api";
 import { createBookingPaymentToken } from "@/lib/razorpay";
+import { RouteResolutionError } from "@/lib/server-route";
 
 function queryBuilder(result: { data: unknown; error: unknown }, calls: unknown[] = []) {
   const builder: Record<string, unknown> = {};
@@ -820,7 +821,7 @@ describe("quote endpoint", () => {
     });
   });
 
-  it("fails closed when a custom address cannot be validated without creating a quote", async () => {
+  it("shows a temporary service error when address validation infrastructure fails", async () => {
     const resolver = vi.fn().mockRejectedValue(new Error("private provider detail"));
     const { database, calls, rpcCalls } = makeDatabase();
     const response = await handleCreateQuote(
@@ -836,10 +837,33 @@ describe("quote endpoint", () => {
       database,
       resolver,
     );
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(503);
     const body = await response.json();
-    expect(body).toMatchObject({ error: { code: "invalid_location" } });
+    expect(body).toMatchObject({ error: { code: "online_pricing_unavailable" } });
     expect(JSON.stringify(body)).not.toContain("private provider detail");
+    expect(rpcCalls).toHaveLength(0);
+    expect(calls.some((call) => call.from === "quotes")).toBe(false);
+  });
+
+  it("labels only a confirmed address mismatch as invalid location", async () => {
+    const resolver = vi.fn().mockRejectedValue(new RouteResolutionError("invalid_location"));
+    const { database, calls, rpcCalls } = makeDatabase();
+    const response = await handleCreateQuote(
+      new Request("https://site.test/api/v1/quotes", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...quotePayload,
+          originLocationId: undefined,
+          destinationLocationId: undefined,
+        }),
+      }),
+      database,
+      resolver,
+    );
+
+    expect(response.status).toBe(422);
+    expect(await response.json()).toMatchObject({ error: { code: "invalid_location" } });
     expect(rpcCalls).toHaveLength(0);
     expect(calls.some((call) => call.from === "quotes")).toBe(false);
   });
@@ -889,7 +913,7 @@ describe("quote endpoint", () => {
       database,
       resolver,
     );
-    expect(response.status).toBe(422);
+    expect(response.status).toBe(503);
     expect(rpcCalls).toHaveLength(0);
   });
 

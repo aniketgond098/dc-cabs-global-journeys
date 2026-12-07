@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { resolveServerRoute } from "@/lib/server-route";
+import { resolveServerRoute, RouteResolutionError } from "@/lib/server-route";
 import type { BookingDatabase } from "@/lib/booking-api";
 
 const city = {
@@ -151,9 +151,9 @@ describe("server-side address routing", () => {
       .mockResolvedValueOnce(wrongCity.clone())
       .mockResolvedValueOnce(wrongCity.clone());
 
-    await expect(resolveServerRoute(input, database, fetcher)).rejects.toThrow(
-      "Address could not be confirmed within the selected service city",
-    );
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toMatchObject({
+      failure: "invalid_location",
+    });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -206,12 +206,12 @@ describe("server-side address routing", () => {
       );
     const fetcher = vi
       .fn<typeof fetch>()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(geocodeBody(72.85))),
-      )
+      .mockResolvedValueOnce(new Response(JSON.stringify(geocodeBody(72.85))))
       .mockResolvedValueOnce(indiaResult([75.7873, 26.9124]))
       .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: "Ok", routes: [{ distance: 280000, duration: 14400 }] })),
+        new Response(
+          JSON.stringify({ code: "Ok", routes: [{ distance: 280000, duration: 14400 }] }),
+        ),
       );
 
     const outstationInput = {
@@ -256,9 +256,9 @@ describe("server-side address routing", () => {
       destinationAddress: "Karachi",
     };
 
-    await expect(resolveServerRoute(outstationInput, database, fetcher)).rejects.toThrow(
-      "Outstation destination must resolve to a location in India",
-    );
+    await expect(resolveServerRoute(outstationInput, database, fetcher)).rejects.toMatchObject({
+      failure: "invalid_location",
+    });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -279,9 +279,9 @@ describe("server-side address routing", () => {
       .mockResolvedValueOnce(stateOnly.clone())
       .mockResolvedValueOnce(stateOnly.clone());
 
-    await expect(resolveServerRoute(input, database, fetcher)).rejects.toThrow(
-      "Address could not be confirmed within the selected service city",
-    );
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toMatchObject({
+      failure: "invalid_location",
+    });
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
@@ -289,9 +289,86 @@ describe("server-side address routing", () => {
     const { database } = cityDatabase({ ...city, countries: { iso2: "US", is_active: true } });
     const fetcher = vi.fn<typeof fetch>();
 
-    await expect(resolveServerRoute(input, database, fetcher)).rejects.toThrow(
-      "Selected city is not an active Indian service city",
-    );
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toMatchObject({
+      failure: "invalid_city",
+    });
     expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it("accepts Bengaluru results returned under the Bangalore alias", async () => {
+    const bangalore = { ...city, name: "Bengaluru" };
+    const { database } = cityDatabase(bangalore);
+    const result = (coordinates: [number, number]) =>
+      new Response(
+        JSON.stringify({
+          features: [
+            { properties: { city: "Bangalore", country: "India" }, geometry: { coordinates } },
+          ],
+        }),
+      );
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(result([77.59, 12.97]))
+      .mockResolvedValueOnce(result([77.62, 12.94]))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "Ok",
+            routes: [{ distance: 9200, duration: 1800 }],
+          }),
+        ),
+      );
+
+    await expect(
+      resolveServerRoute(
+        {
+          ...input,
+          originAddress: "Indiranagar, Bengaluru",
+          destinationAddress: "MG Road, Bangalore",
+        },
+        database,
+        fetcher,
+      ),
+    ).resolves.toEqual({ distanceKm: 9.2, durationHours: 0.5 });
+  });
+
+  it("checks a bounded set of geocoder results for a selected-city match", async () => {
+    const { database } = cityDatabase();
+    const features = [
+      { properties: { city: "Pune", country: "India" }, geometry: { coordinates: [73.85, 18.52] } },
+      {
+        properties: { city: "Mumbai", country: "India" },
+        geometry: { coordinates: [72.87, 19.07] },
+      },
+    ];
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ features })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ features })))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            code: "Ok",
+            routes: [{ distance: 10000, duration: 1800 }],
+          }),
+        ),
+      );
+
+    await expect(resolveServerRoute(input, database, fetcher)).resolves.toMatchObject({
+      distanceKm: 10,
+    });
+    expect(new URL(String(fetcher.mock.calls[0]?.[0])).searchParams.get("limit")).toBe("10");
+  });
+
+  it("classifies geocoder network failures as temporary service errors", async () => {
+    const { database } = cityDatabase();
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new TypeError("fetch failed"));
+
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toBeInstanceOf(
+      RouteResolutionError,
+    );
+    await expect(resolveServerRoute(input, database, fetcher)).rejects.toMatchObject({
+      failure: "service_unavailable",
+    });
   });
 });

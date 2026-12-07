@@ -36,7 +36,10 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-async function renderLocationSearch({ scope = "selected_city", suggestions = [mumbaiSuggestion] } = {}) {
+async function renderLocationSearch({
+  scope = "selected_city",
+  suggestions = [mumbaiSuggestion],
+} = {}) {
   vi.resetModules();
   const { LocationSearch } = await import("@/components/booking/LocationSearch");
   const onChange = vi.fn();
@@ -77,14 +80,35 @@ describe("LocationSearch geographic suggestions", () => {
     expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("id");
     expect(input).toHaveValue("Powai");
     expect(screen.queryByText(/DC Cabs location/i)).not.toBeInTheDocument();
-    expect(provider.search).toHaveBeenCalledWith(expect.stringContaining("Mumbai, India"), expect.any(AbortSignal), expect.any(String), "IN");
+    expect(provider.search).toHaveBeenCalledWith(
+      expect.stringContaining("Mumbai, India"),
+      expect.any(AbortSignal),
+      expect.any(String),
+      "IN",
+    );
   });
 
   it("does not show another city's result in the selected-city search", async () => {
     const { input } = await renderLocationSearch({ suggestions: [puneSuggestion] });
-    expect(await screen.findByText(/No matching places found in the selected city/i)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/No matching places found in the selected city/i),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("option", { name: /Pune Station/ })).not.toBeInTheDocument();
     expect(input).toHaveValue("Powai");
+  });
+
+  it("accepts Mumbai locations returned with the Bombay alias", async () => {
+    await renderLocationSearch({
+      suggestions: [
+        {
+          ...mumbaiSuggestion,
+          city: "Bombay",
+          placeFormatted: "Bombay, Maharashtra, India",
+        },
+      ],
+    });
+
+    expect(await screen.findByRole("option", { name: /Powai Bombay/ })).toBeInTheDocument();
   });
 
   it("searches India-wide for an outstation destination", async () => {
@@ -95,10 +119,19 @@ describe("LocationSearch geographic suggestions", () => {
     fireEvent.click(await screen.findByRole("option", { name: /Connaught Place/ }));
 
     expect(onChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cityId: "mumbai-city-id", label: "Connaught Place", source: "geocoding" }),
+      expect.objectContaining({
+        cityId: "mumbai-city-id",
+        label: "Connaught Place",
+        source: "geocoding",
+      }),
     );
     expect(onChange.mock.lastCall?.[0]).not.toHaveProperty("id");
-    expect(provider.search).toHaveBeenCalledWith(expect.stringContaining(", India"), expect.any(AbortSignal), expect.any(String), "IN");
+    expect(provider.search).toHaveBeenCalledWith(
+      expect.stringContaining(", India"),
+      expect.any(AbortSignal),
+      expect.any(String),
+      "IN",
+    );
   });
 
   it("allows a typed address without inventing catalog identity or coordinates", async () => {
@@ -133,7 +166,9 @@ describe("LocationSearch geographic suggestions", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Destination" }), {
       target: { value: "Powai" },
     });
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Place search is temporarily unavailable/i);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Place search is temporarily unavailable/i,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => expect(provider.search).toHaveBeenCalledTimes(2));
   });

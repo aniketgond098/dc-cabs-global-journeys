@@ -21,7 +21,11 @@ export type { GeocodingSuggestion };
 type SearchScope = "selected_city" | "india";
 
 function normalize(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return value
+    .normalize("NFKD")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
 }
 
 function cityMatchesSuggestion(cityName: string, suggestion: GeocodingSuggestion) {
@@ -31,11 +35,15 @@ function cityMatchesSuggestion(cityName: string, suggestion: GeocodingSuggestion
       ? ["bengaluru", "bangalore"]
       : city === "delhi" || city === "new delhi"
         ? ["delhi", "new delhi"]
-        : [city];
+        : city === "mumbai" || city === "bombay"
+          ? ["mumbai", "bombay"]
+          : [city];
   const context = normalize(
     [suggestion.city, suggestion.district, suggestion.state].filter(Boolean).join(" "),
   );
-  return aliases.some((alias) => context === alias || context.includes(`${alias} `) || context.includes(` ${alias}`));
+  return aliases.some(
+    (alias) => context === alias || context.includes(`${alias} `) || context.includes(` ${alias}`),
+  );
 }
 
 export function LocationSearch({
@@ -93,10 +101,7 @@ export function LocationSearch({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  useEffect(
-    () => () => abortRef.current?.abort(),
-    [],
-  );
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   useEffect(() => {
     if (!open || query.trim().length < 2 || (value && value.label === query)) {
@@ -115,7 +120,8 @@ export function LocationSearch({
     setSearching(true);
 
     const timer = window.setTimeout(() => {
-      const geocodeQuery = cityScoped && cityName ? `${query.trim()}, ${cityName}, India` : `${query.trim()}, India`;
+      const geocodeQuery =
+        cityScoped && cityName ? `${query.trim()}, ${cityName}, India` : `${query.trim()}, India`;
       void geocodingProvider
         .search(geocodeQuery, controller.signal, language, "IN")
         .then((results) => {
@@ -174,9 +180,7 @@ export function LocationSearch({
     setSelectionError("Address selected. DC Cabs will validate it before creating a fare.");
   }
 
-  const searchLabel = cityScoped
-    ? `${cityName} locations`
-    : t("Locations across India");
+  const searchLabel = cityScoped ? `${cityName} locations` : t("Locations across India");
 
   return (
     <div ref={wrapperRef} className="relative">
@@ -239,7 +243,10 @@ export function LocationSearch({
             >
               <span className="block text-sm font-semibold text-foreground">{suggestion.name}</span>
               <span className="mt-1 block text-xs text-muted-foreground">
-                {suggestion.placeFormatted ?? [suggestion.city, suggestion.district, suggestion.state, suggestion.country].filter(Boolean).join(", ")}
+                {suggestion.placeFormatted ??
+                  [suggestion.city, suggestion.district, suggestion.state, suggestion.country]
+                    .filter(Boolean)
+                    .join(", ")}
               </span>
             </button>
           ))}
@@ -273,7 +280,11 @@ export function LocationSearch({
           {searchError ? (
             <p role="alert" className="px-4 py-3 text-sm text-muted-foreground">
               {t(searchError)}{" "}
-              <button type="button" className="underline" onClick={() => setRetryCount((count) => count + 1)}>
+              <button
+                type="button"
+                className="underline"
+                onClick={() => setRetryCount((count) => count + 1)}
+              >
                 {t("Retry")}
               </button>
             </p>
@@ -281,7 +292,9 @@ export function LocationSearch({
         </div>
       ) : null}
       {selectionError ? (
-        <p role="status" className="mt-2 text-xs text-muted-foreground">{t(selectionError)}</p>
+        <p role="status" className="mt-2 text-xs text-muted-foreground">
+          {t(selectionError)}
+        </p>
       ) : null}
     </div>
   );
