@@ -151,6 +151,7 @@ function BookingPage() {
   const [phone, setPhone] = useState("");
   const [company, setCompany] = useState("");
   const [instructions, setInstructions] = useState("");
+  const [airportFlightNumber, setAirportFlightNumber] = useState("");
   const [showCustomerErrors, setShowCustomerErrors] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -202,6 +203,7 @@ function BookingPage() {
       setVehicleModel("");
       setCategoriesError("");
       setPickup(null);
+      setAirportFlightNumber("");
       setStops([]);
       setDestination(null);
       setRouteEstimate(null);
@@ -240,8 +242,14 @@ function BookingPage() {
   const selectedVehicleLabel = selectedCategory
     ? `${selectedCategory.name}${selectedVehicleModel ? ` · ${selectedVehicleModel}` : ""}`
     : "";
+  const airportFlightNumberRequired =
+    tripType === "airport_transfer" &&
+    (pickup?.kind === "airport" ||
+      /\b(?:airport|aerodrome)\b/i.test(`${pickup?.label ?? ""} ${pickup?.context ?? ""}`));
   const customerErrors = validateCustomerDetails({ name, email, phone });
-  const customerDetailsValid = Object.keys(customerErrors).length === 0;
+  const customerDetailsValid =
+    Object.keys(customerErrors).length === 0 &&
+    (!airportFlightNumberRequired || airportFlightNumber.trim().length > 0);
 
   // Auto-clear invalid vehicle selection if passenger count changes beyond category capacity
   useEffect(() => {
@@ -311,11 +319,26 @@ function BookingPage() {
       : tripType === "outstation"
         ? "Outstation"
         : "Local";
+  const fareLineOrder: Record<string, number> = {
+    baseFare: 10,
+    initialCharge: 10,
+    distanceFare: 20,
+    extraDistance: 30,
+    extraDuration: 40,
+    driverAllowance: 50,
+    nightHalt: 60,
+    nightCharge: 70,
+    subtotal: 80,
+    tax: 90,
+    total: 100,
+  };
   const quoteLines = quote?.pricing.components
     ? Object.entries(quote.pricing.components)
+        .sort(([left], [right]) => (fareLineOrder[left] ?? 75) - (fareLineOrder[right] ?? 75))
         .filter(
           ([key, val]) =>
             key !== "taxRatePercent" &&
+            !(quote.pricing.chargeScope === "garage_distance_charge_only" && key === "subtotal") &&
             !(quote.pricing.chargeScope === "garage_distance_charge_only" && key === "distanceFare") &&
             (key === "total" ||
               (key === "baseFare" && typeof val === "number" && val > 0) ||
@@ -397,6 +420,7 @@ function BookingPage() {
     setPackageTier(packages[value][0]?.value ?? "custom");
     setDestination(null);
     setOutstationDestinationCity("");
+    setAirportFlightNumber("");
     if (value !== "local") {
       setStops([]);
     }
@@ -533,7 +557,6 @@ function BookingPage() {
         return;
       }
       setQuote(result);
-      setStep(4);
     } catch (err) {
       console.error("[book] quote request failed:", err);
       setMessage("We could not reach the fare service. Please try again.");
@@ -573,12 +596,17 @@ function BookingPage() {
             phone,
             ...(company.trim() ? { companyName: company.trim() } : {}),
           },
-          ...((pickupOnlyLocalEightHour || instructions.trim())
+          ...(pickupOnlyLocalEightHour || airportFlightNumberRequired || instructions.trim()
             ? {
                 specialInstructions: [
                   pickupOnlyLocalEightHour ? "Local use as per guest instructions." : "",
+                  airportFlightNumberRequired
+                    ? `Airport pickup flight number: ${airportFlightNumber.trim()}`
+                    : "",
                   instructions.trim(),
-                ].filter(Boolean).join(" "),
+                ]
+                  .filter(Boolean)
+                  .join(" "),
               }
             : {}),
         }),
@@ -933,6 +961,7 @@ function BookingPage() {
                       : {})}
                     onChange={(value) => {
                       setPickup(value);
+                      setAirportFlightNumber("");
                       setRouteEstimate(null);
                       invalidateQuote();
                     }}
@@ -1276,21 +1305,28 @@ function BookingPage() {
                           : "Step 03 · Fare")}
               </p>
               <h2 className="font-display mt-3 text-3xl font-bold uppercase">
-                {t(!canRequestOnlineFare &&
-                cityHasApprovedOnlineRateCard(selectedCity) &&
-                canUseOnlineCheckout(selectedCategory) &&
-                !rentalInputValidation.valid
-                  ? "Complete rental details"
-                  : !canRequestOnlineFare && selectedCategory?.pricing_type === "price_on_request"
-                    ? "Price on Request"
-                    : !canRequestOnlineFare && selectedCategory?.pricing_type === "unclassified"
-                      ? "Pricing Not Classified"
-                      : !canRequestOnlineFare
-                        ? "Request a custom quote"
-                          : "Request your fare")}
+                {quote
+                  ? t("Fare breakdown")
+                  : t(
+                      !canRequestOnlineFare &&
+                        cityHasApprovedOnlineRateCard(selectedCity) &&
+                        canUseOnlineCheckout(selectedCategory) &&
+                        !rentalInputValidation.valid
+                        ? "Complete rental details"
+                        : !canRequestOnlineFare &&
+                            selectedCategory?.pricing_type === "price_on_request"
+                          ? "Price on Request"
+                          : !canRequestOnlineFare &&
+                              selectedCategory?.pricing_type === "unclassified"
+                            ? "Pricing Not Classified"
+                            : !canRequestOnlineFare
+                              ? "Request a custom quote"
+                              : "Request your fare",
+                    )}
               </h2>
-              <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
-                {isLocalCatalogMockEnabled()
+              {!quote ? (
+                <p className="mt-4 max-w-xl text-sm leading-relaxed text-muted-foreground">
+                  {isLocalCatalogMockEnabled()
                   ? t("Local preview: no fare, enquiry, booking or payment request was sent.")
                   : !canRequestOnlineFare &&
                       cityHasApprovedOnlineRateCard(selectedCity) &&
@@ -1306,7 +1342,8 @@ function BookingPage() {
                           : !canRequestOnlineFare
                             ? t("Online rates are not configured for this city. We will prepare a custom quotation for your selected journey; no fixed fare or checkout will be shown.")
                             : t("Your route, vehicle and travel requirements will be priced using the current DC Cabs server-side rate configuration. No fare is estimated in this browser.")}
-              </p>
+                </p>
+              ) : null}
               <div className="mt-8 border-y border-border">
                 <JourneyRow label={t("Journey")} value={enquiryRoute} onEdit={() => setStep(1)} />
                 <JourneyRow
@@ -1340,17 +1377,6 @@ function BookingPage() {
                   }
                   onEdit={() => setStep(0)}
                 />
-                {tripType === "local" && !pickupOnlyLocalEightHour ? (
-                  <JourneyRow
-                    label={t("Route-based package inputs")}
-                    value={
-                      routeEstimate
-                        ? `${formatKilometres(routeEstimate.distanceKm, homeLanguages[language].htmlLang)} km · ${Math.round((trafficEstimate?.trafficDurationHours ?? routeEstimate.durationHours) * 60)} ${t("estimated minutes")}`
-                        : t("Waiting for the route estimate")
-                    }
-                    onEdit={() => setStep(1)}
-                  />
-                ) : null}
                 <JourneyRow
                   label={t("Driving route estimate")}
                   value={
@@ -1361,6 +1387,18 @@ function BookingPage() {
                   onEdit={() => setStep(1)}
                 />
               </div>
+
+              {quote ? (
+                <div className="mt-5">
+                  <QuotePanel
+                    quote={quote}
+                    lines={quoteLines}
+                    secondsLeft={secondsLeft}
+                    expired={quoteExpired}
+                    onRefresh={() => void requestQuote()}
+                  />
+                </div>
+              ) : null}
 
               {!canRequestOnlineFare ? (
                 <div className="mt-6 border border-primary/50 bg-primary/5 p-5">
@@ -1499,6 +1537,14 @@ function BookingPage() {
                       </Link>
                     </div>
                   </div>
+                ) : quote && !quoteExpired ? (
+                  <button
+                    type="button"
+                    onClick={() => setStep(4)}
+                    className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground"
+                  >
+                    {t("Continue to guest details")}
+                  </button>
                 ) : (
                   <button
                     type="button"
@@ -1506,7 +1552,11 @@ function BookingPage() {
                     onClick={() => void requestQuote()}
                     className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
                   >
-                    {busy ? "Requesting fare…" : "Request fare"}
+                    {busy
+                      ? t("Requesting fare…")
+                      : quoteExpired
+                        ? t("Request new fare")
+                        : t("Request fare")}
                   </button>
                 )}
               </div>
@@ -1539,11 +1589,6 @@ function BookingPage() {
                           (quote?.pricing.effectivePackageTier ?? packageTier).replaceAll("_", " "),
                       )}
               </p>
-              {tripType === "local" ? (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  {t("The server selects the package and calculates excess using its verified route metrics.")}
-                </p>
-              ) : null}
               <div className="mt-5 border border-border px-4 py-5">
                 <p className="eyebrow">{t("Route preview")}</p>
                 <p className="mt-3 text-sm">{enquiryRoute}</p>
@@ -1578,7 +1623,7 @@ function BookingPage() {
             id="booking-step-4"
             className="mt-8 grid min-w-0 scroll-mt-28 grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)]"
           >
-            <div className="min-w-0">
+            <div className="order-2 min-w-0 lg:order-1">
               <p className="eyebrow text-primary">{t("Step 04 · Details")}</p>
               <h2 className="font-display mt-3 break-words text-2xl font-bold uppercase leading-tight sm:text-3xl">
                 {t("Who’s travelling?")}
@@ -1658,6 +1703,38 @@ function BookingPage() {
                     </span>
                   ) : null}
                 </label>
+                {airportFlightNumberRequired ? (
+                  <label className="block min-w-0 text-sm sm:col-span-2">
+                    <span className="eyebrow">{t("Flight number")}</span>
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      maxLength={20}
+                      required
+                      aria-invalid={showCustomerErrors && airportFlightNumber.trim().length === 0}
+                      aria-describedby={
+                        showCustomerErrors && airportFlightNumber.trim().length === 0
+                          ? "airport-flight-number-error"
+                          : undefined
+                      }
+                      value={airportFlightNumber}
+                      onChange={(event) => setAirportFlightNumber(event.target.value)}
+                      placeholder={t("Enter your flight number")}
+                      className="mt-2 block w-full min-w-0 max-w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                    />
+                    <span className="mt-1 block text-xs text-muted-foreground">
+                      {t("This helps us identify the arrival terminal for your pickup.")}
+                    </span>
+                    {showCustomerErrors && airportFlightNumber.trim().length === 0 ? (
+                      <span
+                        id="airport-flight-number-error"
+                        className="mt-1 block text-xs text-destructive"
+                      >
+                        {t("Enter your flight number to continue.")}
+                      </span>
+                    ) : null}
+                  </label>
+                ) : null}
                 <label className="block min-w-0 text-sm">
                   <span className="eyebrow">
                     {t("Company")} <span className="text-muted-foreground">{t("Optional")}</span>
@@ -1769,7 +1846,7 @@ function BookingPage() {
                 </p>
               </div>
             ) : (
-              <div className="min-w-0">
+              <div className="order-1 min-w-0 lg:order-2">
                 <QuotePanel
                 quote={quote}
                 lines={quoteLines}
@@ -1842,6 +1919,13 @@ function BookingPage() {
                   value={`${name} · ${email} · ${phone}`}
                   onEdit={() => setStep(4)}
                 />
+                {airportFlightNumberRequired ? (
+                  <JourneyRow
+                    label={t("Flight number")}
+                    value={airportFlightNumber.trim()}
+                    onEdit={() => setStep(4)}
+                  />
+                ) : null}
               </div>
               {canRequestOnlineFare && quoteExpired ? (
                 <p role="alert" className="mt-5 border border-primary/50 p-4 text-sm">
@@ -2003,7 +2087,7 @@ function QuotePanel({
 
   return (
     <aside
-      className="self-start border border-border bg-charcoal p-6"
+      className="self-start min-w-0 border border-border bg-charcoal p-4 sm:p-6"
       aria-label={t("Server-generated fare")}
     >
       <div className="flex items-start justify-between gap-4">
@@ -2112,9 +2196,6 @@ function QuotePanel({
         quoteCurrency={currency}
         totalAmount={quote.pricing.components?.["total"] ?? lines.find(([key]) => key === "total")?.[1] ?? null}
       />
-      <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
-        {t("Fare calculated by the server from the selected city's active, approved vehicle-model rate card using the pickup-to-destination route. The rate card's garage-to-garage terms may require final adjustment. Tolls, parking, permits and local garage-time surcharges are extra where applicable and are not included unless shown above.")}
-      </p>
     </aside>
   );
 }

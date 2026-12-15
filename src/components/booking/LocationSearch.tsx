@@ -9,6 +9,7 @@ import { useSiteLanguage } from "@/lib/site-language";
 export type JourneyLocation = {
   id?: string;
   cityId?: string;
+  kind?: "airport";
   label: string;
   context: string;
   coordinates: [number, number] | null;
@@ -151,6 +152,7 @@ export function LocationSearch({
         .join(", ");
     const selected: JourneyLocation = {
       ...(cityId ? { cityId } : {}),
+      ...(suggestion.kind ? { kind: suggestion.kind } : {}),
       label: suggestion.name,
       context: placeContext || (cityScoped ? `India · ${cityName}` : "India"),
       coordinates: suggestion.coordinates,
@@ -169,6 +171,7 @@ export function LocationSearch({
     if (!address) return;
     const selected: JourneyLocation = {
       ...(cityId ? { cityId } : {}),
+      ...(/\b(?:airport|aerodrome)\b/i.test(address) ? { kind: "airport" as const } : {}),
       label: address,
       context: cityScoped && cityName ? `${cityName}, India` : "India",
       coordinates: null,

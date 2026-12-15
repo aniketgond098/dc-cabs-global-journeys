@@ -1,6 +1,7 @@
 export type GeocodingSuggestion = {
   id: string;
   name: string;
+  kind?: "airport";
   placeFormatted?: string;
   city?: string;
   district?: string;
@@ -66,6 +67,8 @@ export class PhotonGeocodingProvider implements GeocodingProvider {
       features?: {
         properties?: {
           osm_id?: number | string;
+          osm_key?: string;
+          osm_value?: string;
           name?: string;
           city?: string;
           state?: string;
@@ -108,6 +111,10 @@ export class PhotonGeocodingProvider implements GeocodingProvider {
         {
           id: String(props.osm_id ?? `osm-${index}-${coords[0]}-${coords[1]}`),
           name,
+          ...(props.osm_key?.toLowerCase() === "aeroway" &&
+          ["aerodrome", "terminal"].includes(props.osm_value?.toLowerCase() ?? "")
+            ? { kind: "airport" as const }
+            : {}),
           ...(placeFormatted ? { placeFormatted } : {}),
           ...(props.city ? { city: props.city } : {}),
           ...(props.district || props.county

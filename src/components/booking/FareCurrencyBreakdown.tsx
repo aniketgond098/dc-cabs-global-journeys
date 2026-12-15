@@ -116,20 +116,13 @@ export function FareCurrencyBreakdown({
       <div className="mt-4 space-y-1">
         <label
           htmlFor="fare-display-currency"
-          className="mb-3 flex items-center gap-3 rounded-xl border border-border/80 bg-background/60 px-3 py-2.5 focus-within:border-primary/60"
+          className="mb-3 block min-w-0 rounded-lg border border-border/80 bg-background/60 p-3 focus-within:border-primary/60"
         >
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Coins aria-hidden="true" className="size-4" />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground">
-              {t("Display currency")}
+          <span className="flex min-w-0 items-center gap-2 text-xs font-semibold">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-primary/10 text-primary">
+              <Coins aria-hidden="true" className="size-4" />
             </span>
-            <span className="block text-xs text-muted-foreground">
-              {currency === "INR"
-                ? t("Fare is shown in Indian Rupees")
-                : t("Choose how you would like to view this fare")}
-            </span>
+            <span className="min-w-0 truncate">{t("Display currency")}</span>
           </span>
           <select
             id="fare-display-currency"
@@ -140,7 +133,7 @@ export function FareCurrencyBreakdown({
                 setCurrency(event.target.value as DisplayCurrency);
               }
             }}
-            className="max-w-[9rem] rounded-lg border border-border bg-charcoal px-3 py-2 text-xs font-semibold text-foreground outline-none transition focus:border-primary"
+            className="mt-2 block w-full min-w-0 max-w-full rounded-md border border-border bg-charcoal px-3 py-2.5 text-sm font-semibold text-foreground outline-none transition focus:border-primary"
           >
             {Object.entries(displayCurrencies).map(([code, details]) => (
               <option key={code} value={code}>
@@ -161,7 +154,7 @@ export function FareCurrencyBreakdown({
       </div>
       {currency !== quoteCurrency ? (
         <div
-          className="mt-4 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground"
+          className="mt-3 rounded-lg border border-primary/20 bg-primary/5 p-3 text-xs leading-relaxed text-muted-foreground"
           role="status"
           aria-live="polite"
         >
@@ -171,26 +164,20 @@ export function FareCurrencyBreakdown({
                 {t("Indicative conversion")}: {formatAmount(totalAmount)}
               </p>
               <p className="mt-1">
-                {t("Reference exchange rate")}: 1 {quoteCurrency} ={" "}
+                1 {quoteCurrency} ={" "}
                 {exchangeRate.rate.toLocaleString(locale, {
                   maximumFractionDigits: 6,
                 })}{" "}
-                {currency} · {exchangeRate.date} · {t("Exchange rates: Frankfurter")}
+                {currency} · {exchangeRate.date}
               </p>
-              <p className="mt-1">
-                {t(
-                  "The server quote and payment remain in the quote currency. This conversion is for display only and is not the charge amount.",
-                )}
+              <p className="mt-1 font-medium text-foreground">
+                {t("Payment charged in")} {quoteCurrency}
               </p>
             </>
           ) : rateLoading ? (
             <p>{t("Getting an indicative exchange rate…")}</p>
           ) : (
-            <p>
-              {t(
-                "Currency conversion is temporarily unavailable. The server fare remains in its quote currency.",
-              )}
-            </p>
+            <p>{t("Conversion unavailable")}</p>
           )}
         </div>
       ) : null}
