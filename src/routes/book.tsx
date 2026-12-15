@@ -235,7 +235,7 @@ function BookingPage() {
     const availableModels = (selectedCategory.models ?? []).filter(
       (model) => selectedCategory.model_availability?.[model] !== "unavailable",
     );
-    return availableModels.length === 1 ? availableModels[0]! : "";
+    return availableModels[0] ?? "";
   })();
   const selectedVehicleLabel = selectedCategory
     ? `${selectedCategory.name}${selectedVehicleModel ? ` · ${selectedVehicleModel}` : ""}`
@@ -459,7 +459,7 @@ function BookingPage() {
       !vehicleId
     ) return;
     if (!selectedVehicleModel) {
-      setMessage("Choose the exact vehicle model before requesting a fare.");
+      setMessage("No available vehicle model is configured for this category.");
       return;
     }
     if (hasUnsupportedIntermediateStops(stops)) {
@@ -843,7 +843,7 @@ function BookingPage() {
                         const availableModels = (category.models ?? []).filter(
                           (model) => category.model_availability?.[model] !== "unavailable",
                         );
-                        setVehicleModel(availableModels.length === 1 ? availableModels[0]! : "");
+                        setVehicleModel(availableModels[0] ?? "");
                         invalidateQuote();
                         setMessage("");
                         setStep(1);
@@ -878,33 +878,6 @@ function BookingPage() {
             </div>
             <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
               <div id="booking-step-1" className="space-y-8 scroll-mt-28">
-                {selectedCategory && (selectedCategory.models?.length ?? 0) > 1 ? (
-                  <label className="block max-w-xl text-sm">
-                    <span className="eyebrow">{t("Choose the exact vehicle model")}</span>
-                    <select
-                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                      value={vehicleModel}
-                      onChange={(event) => {
-                        setVehicleModel(event.target.value);
-                        invalidateQuote();
-                      }}
-                    >
-                      <option value="">{t("Select a model")}</option>
-                      {selectedCategory.models?.map((model) => {
-                        const unavailable = selectedCategory.model_availability?.[model] === "unavailable";
-                        return (
-                          <option value={model} key={model} disabled={unavailable}>
-                            {model}
-                            {unavailable ? ` — ${t("Unavailable in this city")}` : ""}
-                          </option>
-                        );
-                      })}
-                    </select>
-                    <span className="mt-2 block text-xs text-muted-foreground">
-                      {t("The rate card is model-specific. Models without an approved rate for this city are marked unavailable.")}
-                    </span>
-                  </label>
-                ) : null}
                 <div>
                   <p className="eyebrow mb-3">{t("Trip type")}</p>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -1601,10 +1574,15 @@ function BookingPage() {
         ) : null}
 
         {step === 4 ? (
-          <div id="booking-step-4" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.75fr]">
-            <div>
+          <div
+            id="booking-step-4"
+            className="mt-8 grid min-w-0 scroll-mt-28 grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)]"
+          >
+            <div className="min-w-0">
               <p className="eyebrow text-primary">{t("Step 04 · Details")}</p>
-              <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Who’s travelling?")}</h2>
+              <h2 className="font-display mt-3 break-words text-2xl font-bold uppercase leading-tight sm:text-3xl">
+                {t("Who’s travelling?")}
+              </h2>
               <p className="mt-3 text-sm text-muted-foreground">
                 {t("We’ll use these details to coordinate your journey.")}
               </p>
@@ -1613,8 +1591,8 @@ function BookingPage() {
                   {t("This payment covers only the initial garage-distance charge and applicable tax. The 8-hour package fare will be confirmed later after you share the trip details with the driver.")}
                 </p>
               ) : null}
-              <div className="mt-8 grid gap-5 sm:grid-cols-2">
-                <label className="block text-sm">
+              <div className="mt-8 grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2">
+                <label className="block min-w-0 text-sm">
                   <span className="eyebrow">{t("Full name")}</span>
                   <input
                     autoComplete="name"
@@ -1626,7 +1604,7 @@ function BookingPage() {
                     }
                     value={name}
                     onChange={(event) => setName(event.target.value)}
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 focus:border-primary focus:outline-none"
+                    className="mt-2 block w-full min-w-0 max-w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                   />
                   {showCustomerErrors && customerErrors.name ? (
                     <span id="customer-name-error" className="mt-1 block text-xs text-destructive">
@@ -1634,7 +1612,7 @@ function BookingPage() {
                     </span>
                   ) : null}
                 </label>
-                <label className="block text-sm">
+                <label className="block min-w-0 text-sm">
                   <span className="eyebrow">{t("Email")}</span>
                   <input
                     type="email"
@@ -1649,7 +1627,7 @@ function BookingPage() {
                     }
                     value={email}
                     onChange={(event) => setEmail(event.target.value)}
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 focus:border-primary focus:outline-none"
+                    className="mt-2 block w-full min-w-0 max-w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                   />
                   {showCustomerErrors && customerErrors.email ? (
                     <span id="customer-email-error" className="mt-1 block text-xs text-destructive">
@@ -1657,7 +1635,7 @@ function BookingPage() {
                     </span>
                   ) : null}
                 </label>
-                <label className="block text-sm">
+                <label className="block min-w-0 text-sm">
                   <span className="eyebrow">{t("Phone")}</span>
                   <input
                     type="tel"
@@ -1672,7 +1650,7 @@ function BookingPage() {
                     }
                     value={phone}
                     onChange={(event) => setPhone(event.target.value)}
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 focus:border-primary focus:outline-none"
+                    className="mt-2 block w-full min-w-0 max-w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                   />
                   {showCustomerErrors && customerErrors.phone ? (
                     <span id="customer-phone-error" className="mt-1 block text-xs text-destructive">
@@ -1680,7 +1658,7 @@ function BookingPage() {
                     </span>
                   ) : null}
                 </label>
-                <label className="block text-sm">
+                <label className="block min-w-0 text-sm">
                   <span className="eyebrow">
                     {t("Company")} <span className="text-muted-foreground">{t("Optional")}</span>
                   </span>
@@ -1689,10 +1667,10 @@ function BookingPage() {
                     maxLength={160}
                     value={company}
                     onChange={(event) => setCompany(event.target.value)}
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 focus:border-primary focus:outline-none"
+                    className="mt-2 block w-full min-w-0 max-w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                   />
                 </label>
-                <label className="block text-sm sm:col-span-2">
+                <label className="block min-w-0 text-sm sm:col-span-2">
                   <span className="eyebrow">
                     {t("Special instructions")} <span className="text-muted-foreground">{t("Optional")}</span>
                   </span>
@@ -1701,7 +1679,7 @@ function BookingPage() {
                     rows={3}
                     value={instructions}
                     onChange={(event) => setInstructions(event.target.value)}
-                    className="mt-2 w-full resize-y border border-border bg-background px-4 py-4 focus:border-primary focus:outline-none"
+                    className="mt-2 block w-full min-w-0 max-w-full resize-y border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
                   />
                 </label>
               </div>
@@ -1709,7 +1687,7 @@ function BookingPage() {
                 <button
                   type="button"
                   onClick={() => setStep(3)}
-                  className="border border-border px-6 py-4 text-xs font-bold uppercase tracking-[0.18em]"
+                  className="w-full min-w-0 whitespace-normal border border-border px-4 py-4 text-xs font-bold uppercase tracking-[0.14em] sm:w-auto sm:px-6 sm:tracking-[0.18em]"
                 >
                   {selectedCategory?.pricing_type === "price_on_request"
                     ? t("Back to quote")
@@ -1732,7 +1710,7 @@ function BookingPage() {
                       setStep(5);
                     }
                   }}
-                  className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
+                  className="w-full min-w-0 whitespace-normal bg-primary px-4 py-4 text-xs font-bold uppercase tracking-[0.14em] text-primary-foreground disabled:opacity-40 sm:w-auto sm:px-6 sm:tracking-[0.18em]"
                 >
                   {t("Review journey")}
                 </button>
@@ -1748,7 +1726,7 @@ function BookingPage() {
               ) : null}
             </div>
             {selectedCategory && !canRequestOnlineFare ? (
-              <div className="self-start border border-border bg-charcoal p-6">
+              <div className="min-w-0 self-start border border-border bg-charcoal p-4 sm:p-6">
                 <p className="eyebrow text-primary">
                   {selectedCategory?.pricing_type === "unclassified"
                     ? "Classification pending"
@@ -1758,27 +1736,27 @@ function BookingPage() {
                   {t(selectedCategory.name)}
                 </h3>
                 {selectedCategory.models && selectedCategory.models.length > 0 ? (
-                  <p className="mt-1.5 text-xs text-muted-foreground">
+                  <p className="mt-1.5 break-words text-xs text-muted-foreground">
                     {selectedCategory.models.join(" · ")}
                   </p>
                 ) : null}
-                <div className="mt-5 space-y-3 border-t border-border pt-4 text-xs">
+                <div className="mt-5 min-w-0 space-y-3 border-t border-border pt-4 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("Capacity")}</span>
+                    <span className="min-w-0 text-muted-foreground">{t("Capacity")}</span>
                     <span>{t("Up to")} {selectedCategory.passenger_capacity} {t("passengers")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("Passengers")}</span>
+                    <span className="min-w-0 text-muted-foreground">{t("Passengers")}</span>
                     <span>{passengers} {t("travelling")}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("Route")}</span>
-                    <span className="text-right">
+                    <span className="min-w-0 text-muted-foreground">{t("Route")}</span>
+                    <span className="min-w-0 break-words text-right">
                       {pickupLabel} → {destinationLabel}
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-muted-foreground">{t("Pricing")}</span>
+                    <span className="min-w-0 text-muted-foreground">{t("Pricing")}</span>
                     <span className="font-bold text-primary">
                       {selectedCategory?.pricing_type === "unclassified"
                         ? t("Unavailable")
@@ -1791,7 +1769,8 @@ function BookingPage() {
                 </p>
               </div>
             ) : (
-              <QuotePanel
+              <div className="min-w-0">
+                <QuotePanel
                 quote={quote}
                 lines={quoteLines}
                 secondsLeft={secondsLeft}
@@ -1800,7 +1779,8 @@ function BookingPage() {
                   setQuote(null);
                   setStep(3);
                 }}
-              />
+                />
+              </div>
             )}
           </div>
         ) : null}

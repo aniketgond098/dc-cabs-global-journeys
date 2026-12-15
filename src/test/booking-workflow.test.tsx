@@ -67,7 +67,11 @@ const vehicleCategory = {
   name: "Sedan",
   passenger_capacity: 4,
   luggage_capacity: 2,
-  models: ["Maruti Dzire"],
+  models: ["Maruti Dzire", "Honda City"],
+  model_availability: {
+    "Maruti Dzire": "unavailable" as const,
+    "Honda City": "available" as const,
+  },
   pricing_type: "fixed" as const,
 };
 
@@ -97,6 +101,8 @@ describe("customer booking workflow", () => {
       fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
 
       expect(await screen.findByRole("heading", { name: "Add your journey" })).toBeInTheDocument();
+      expect(screen.queryByText("Choose the exact vehicle model")).toBeNull();
+      expect(screen.queryByRole("combobox", { name: /vehicle model/i })).toBeNull();
       const packageHeading = await screen.findByText("Local rental package");
       const pickup = await screen.findByRole("combobox", { name: "From (Pickup)" });
       expect(
@@ -281,6 +287,7 @@ describe("customer booking workflow", () => {
     expect(quoteCall).toBeDefined();
     const payload = JSON.parse(String(quoteCall?.[1]?.body)) as Record<string, unknown>;
     expect(payload["destinationAddress"]).toBe("Jaipur, India");
+    expect(payload["vehicleModel"]).toBe("Honda City");
     expect(payload).not.toHaveProperty("destinationCityId");
     expect(payload).not.toHaveProperty("destinationLocationId");
   });
