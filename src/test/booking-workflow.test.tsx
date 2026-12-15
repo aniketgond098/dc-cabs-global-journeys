@@ -95,26 +95,20 @@ describe("customer booking workflow", () => {
       fireEvent.focus(cityInput);
       fireEvent.click(await screen.findByRole("option", { name: "Mumbai" }));
       fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
-      fireEvent.click(screen.getByRole("button", { name: "Continue to journey" }));
 
+      expect(await screen.findByRole("heading", { name: "Add your journey" })).toBeInTheDocument();
       const packageHeading = await screen.findByText("Local rental package");
       const pickup = await screen.findByRole("combobox", { name: "From (Pickup)" });
       expect(
         Boolean(packageHeading.compareDocumentPosition(pickup) & Node.DOCUMENT_POSITION_FOLLOWING),
       ).toBe(true);
-      const eightHourPackage = screen.getByRole("button", {
-        name: "Local Rental – 8 Hours / 80 KM",
-      });
-      fireEvent.click(eightHourPackage);
+      expect(screen.getByText("Local Rental – 8 Hours / 80 KM")).toBeInTheDocument();
+      expect(screen.queryByText("Local Rental – 4 Hours / 40 KM")).toBeNull();
       expect(screen.getByText(/For this pickup-only request/)).toBeInTheDocument();
       expect(screen.queryByRole("combobox", { name: "To (Dropoff)" })).toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Local Rental – 4 Hours / 40 KM" }));
 
       fireEvent.change(pickup, { target: { value: "Bandra Kurla Complex" } });
       fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex/ }));
-      const destination = screen.getByRole("combobox", { name: "To (Dropoff)" });
-      fireEvent.change(destination, { target: { value: "Mumbai Airport Terminal 1" } });
-      fireEvent.click(await screen.findByRole("option", { name: /Mumbai Airport Terminal 1/ }));
 
       const date = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       fireEvent.change(screen.getByLabelText(/Pickup date/), { target: { value: date } });
@@ -133,8 +127,18 @@ describe("customer booking workflow", () => {
     }
   });
 
-  it("selects catalog-backed ride details, opens journey planning, and preserves selections on back", async () => {
-    const scrollTo = vi.spyOn(window, "scrollTo");
+  it("auto-opens journey planning after vehicle selection and preserves selections on back", async () => {
+    const scrolledTargets: string[] = [];
+    const originalScrollIntoView = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      "scrollIntoView",
+    );
+    Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+      configurable: true,
+      value: vi.fn(function (this: HTMLElement) {
+        scrolledTargets.push(this.id);
+      }),
+    });
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = new URL(String(input), "https://dccabs.test");
       if (url.pathname === "/api/v1/catalog/countries") {
@@ -149,85 +153,135 @@ describe("customer booking workflow", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
+    try {
+      const BookingPage = Route.options.component;
+      if (!BookingPage) throw new Error("The booking route component is missing.");
+      render(<BookingPage />);
+
+      const cityInput = await screen.findByRole("textbox", { name: "City" });
+      fireEvent.focus(cityInput);
+      const cityList = await screen.findByRole("listbox", { name: "Supported Indian cities" });
+      const cityOptions = within(cityList).getAllByRole("option");
+      expect(cityOptions.map((option) => option.textContent?.trim())).toEqual([
+        "Mumbai",
+        "Delhi",
+        "Pune",
+      ]);
+      fireEvent.click(within(cityList).getByRole("option", { name: "Mumbai" }));
+
+      expect(await screen.findByText("2 passengers")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Add one passenger" }));
+      expect(screen.getByText("3 passengers")).toBeInTheDocument();
+
+      fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
+      expect(await screen.findByRole("heading", { name: "Add your journey" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Continue to journey" })).toBeNull();
+      expect(screen.getByText(/Mumbai · 3 passengers · Sedan/)).toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Interactive route map" })).toBeInTheDocument();
+      await waitFor(() => expect(scrolledTargets).toContain("booking-step-1"));
+
+      const pickupInput = screen.getByRole("combobox", { name: "From (Pickup)" });
+      fireEvent.change(pickupInput, { target: { value: "Bandra Kurla Complex" } });
+      fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex \(BKC\)/ }));
+      expect(pickupInput).toHaveValue("Bandra Kurla Complex (BKC)");
+      expect(screen.queryByRole("combobox", { name: "To (Dropoff)" })).toBeNull();
+      expect(screen.getByText("Local Rental – 8 Hours / 80 KM")).toBeInTheDocument();
+      expect(screen.queryByText("Local Rental – 4 Hours / 40 KM")).toBeNull();
+
+      fireEvent.change(screen.getByLabelText(/Pickup date/), { target: { value: "2027-01-01" } });
+      fireEvent.change(screen.getByLabelText(/Pickup time/), { target: { value: "10:30" } });
+      await waitFor(() => {
+        expect(screen.getByRole("button", { name: "Continue to fare" })).toBeEnabled();
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Edit ride selection" }));
+      expect(await screen.findByRole("textbox", { name: "City" })).toHaveValue("Mumbai");
+      await waitFor(() => expect(scrolledTargets).toContain("booking-step-0"));
+      expect(screen.getByText("3 passengers")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: /^Sedan\b/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Sedan\b/ }));
+      await waitFor(() => expect(scrolledTargets).toHaveLength(3));
+      expect(await screen.findByRole("combobox", { name: "From (Pickup)" })).toHaveValue(
+        "Bandra Kurla Complex (BKC)",
+      );
+      expect(screen.getByLabelText(/Pickup date/)).toHaveValue("2027-01-01");
+      expect(screen.getByLabelText(/Pickup time/)).toHaveValue("10:30");
+
+      await waitFor(() => {
+        expect(fetchMock).toHaveBeenCalledWith(
+          expect.stringContaining("/api/v1/catalog/vehicle-categories?city_id=mumbai"),
+          expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        );
+      });
+    } finally {
+      if (originalScrollIntoView) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          "scrollIntoView",
+          originalScrollIntoView,
+        );
+      } else {
+        delete (HTMLElement.prototype as Partial<HTMLElement>).scrollIntoView;
+      }
+    }
+  });
+
+  it("uses an outstation destination city input and sends the typed city for server validation", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = new URL(String(input), "https://dccabs.test");
+      if (url.pathname === "/api/v1/catalog/countries") {
+        return jsonResponse([{ id: "india-test", iso2: "IN", name: "India" }]);
+      }
+      if (url.pathname === "/api/v1/catalog/cities") return jsonResponse(cityRows);
+      if (url.pathname === "/api/v1/catalog/vehicle-categories") {
+        return jsonResponse([{ vehicle_categories: vehicleCategory }]);
+      }
+      if (url.pathname === "/api/v1/quotes") {
+        return new Response(JSON.stringify({ error: { code: "invalid_request" } }), {
+          status: 422,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      throw new Error(`Unexpected fetch in isolated workflow test: ${url.pathname}`);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
     const BookingPage = Route.options.component;
     if (!BookingPage) throw new Error("The booking route component is missing.");
     render(<BookingPage />);
 
     const cityInput = await screen.findByRole("textbox", { name: "City" });
     fireEvent.focus(cityInput);
-    const cityList = await screen.findByRole("listbox", { name: "Supported Indian cities" });
-    const cityOptions = within(cityList).getAllByRole("option");
-    expect(cityOptions.map((option) => option.textContent?.trim())).toEqual([
-      "Mumbai",
-      "Delhi",
-      "Pune",
-    ]);
-    fireEvent.click(within(cityList).getByRole("option", { name: "Mumbai" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Mumbai" }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Sedan\b/ }));
+    fireEvent.click(screen.getByRole("button", { name: "outstation" }));
 
-    const passengerCount = await screen.findByText("2 passengers");
-    expect(passengerCount).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Add one passenger" }));
-    expect(screen.getByText("3 passengers")).toBeInTheDocument();
-
-    const categoryButton = await screen.findByRole("button", { name: /^Sedan\b/ });
-    fireEvent.click(categoryButton);
-    expect(categoryButton).toHaveAttribute("aria-pressed", "true");
-
-    fireEvent.click(screen.getByRole("button", { name: "Add one passenger" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add one passenger" }));
-    await waitFor(() => expect(categoryButton).toBeDisabled());
-    expect(screen.getByRole("button", { name: "Continue to journey" })).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Remove one passenger" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove one passenger" }));
-    fireEvent.click(categoryButton);
-    expect(categoryButton).toHaveAttribute("aria-pressed", "true");
-    fireEvent.click(screen.getByRole("button", { name: "Continue to journey" }));
-
-    expect(await screen.findByRole("heading", { name: "Add your journey" })).toBeInTheDocument();
-    expect(scrollTo).toHaveBeenLastCalledWith(0, 0);
-    expect(screen.getByText(/Mumbai · 3 passengers · Sedan/)).toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Interactive route map" })).toBeInTheDocument();
+    const destinationCity = screen.getByLabelText(/Destination\s+City/);
+    fireEvent.change(destinationCity, { target: { value: "Jaipur" } });
+    expect(screen.queryByRole("combobox", { name: "To (Dropoff)" })).toBeNull();
 
     const pickupInput = screen.getByRole("combobox", { name: "From (Pickup)" });
     fireEvent.change(pickupInput, { target: { value: "Bandra Kurla Complex" } });
     fireEvent.click(await screen.findByRole("option", { name: /Bandra Kurla Complex \(BKC\)/ }));
-    expect(pickupInput).toHaveValue("Bandra Kurla Complex (BKC)");
-
-    const destinationInput = screen.getByRole("combobox", { name: "To (Dropoff)" });
-    fireEvent.change(destinationInput, { target: { value: "Mumbai Airport Terminal 1" } });
-    fireEvent.click(await screen.findByRole("option", { name: /Mumbai Airport Terminal 1/ }));
-    expect(destinationInput).toHaveValue("Mumbai Airport Terminal 1");
-
     fireEvent.change(screen.getByLabelText(/Pickup date/), { target: { value: "2027-01-01" } });
     fireEvent.change(screen.getByLabelText(/Pickup time/), { target: { value: "10:30" } });
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Continue to fare" })).toBeEnabled();
-    });
-
-    fireEvent.click(screen.getByRole("button", { name: "Edit ride selection" }));
-    expect(await screen.findByRole("textbox", { name: "City" })).toHaveValue("Mumbai");
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(2));
-    expect(screen.getByText("3 passengers")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /^Sedan\b/ })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Continue to journey" }));
-    await waitFor(() => expect(scrollTo).toHaveBeenCalledTimes(3));
-    expect(await screen.findByRole("combobox", { name: "From (Pickup)" })).toHaveValue(
-      "Bandra Kurla Complex (BKC)",
-    );
-    expect(screen.getByRole("combobox", { name: "To (Dropoff)" })).toHaveValue(
-      "Mumbai Airport Terminal 1",
-    );
-    expect(screen.getByLabelText(/Pickup date/)).toHaveValue("2027-01-01");
-    expect(screen.getByLabelText(/Pickup time/)).toHaveValue("10:30");
+    fireEvent.click(screen.getByRole("button", { name: "Continue to fare" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Request fare" }));
 
     await waitFor(() => {
       expect(fetchMock).toHaveBeenCalledWith(
-        expect.stringContaining("/api/v1/catalog/vehicle-categories?city_id=mumbai"),
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+        "/api/v1/quotes",
+        expect.objectContaining({ method: "POST" }),
       );
     });
+    const quoteCall = fetchMock.mock.calls.find(([input]) => String(input) === "/api/v1/quotes");
+    expect(quoteCall).toBeDefined();
+    const payload = JSON.parse(String(quoteCall?.[1]?.body)) as Record<string, unknown>;
+    expect(payload["destinationAddress"]).toBe("Jaipur, India");
+    expect(payload).not.toHaveProperty("destinationCityId");
+    expect(payload).not.toHaveProperty("destinationLocationId");
   });
 });

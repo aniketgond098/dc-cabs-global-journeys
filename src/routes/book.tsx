@@ -61,10 +61,7 @@ type Booking = {
 };
 
 const packages: Record<TripType, { value: string; label: string }[]> = {
-  local: [
-    { value: "4hr_40km", label: "Local Rental – 4 Hours / 40 KM" },
-    { value: "8hr_80km", label: "Local Rental – 8 Hours / 80 KM" },
-  ],
+  local: [{ value: "8hr_80km", label: "Local Rental – 8 Hours / 80 KM" }],
   outstation: [{ value: "outstation", label: "Outstation" }],
   airport_transfer: [{ value: "airport_transfer", label: "Airport Transfer" }],
 };
@@ -127,7 +124,8 @@ function BookingPage() {
   const [citiesError, setCitiesError] = useState("");
   const [cityCatalogRetry, setCityCatalogRetry] = useState(0);
   const [tripType, setTripType] = useState<TripType>("local");
-  const [packageTier, setPackageTier] = useState("4hr_40km");
+  const [packageTier, setPackageTier] = useState("8hr_80km");
+  const [outstationDestinationCity, setOutstationDestinationCity] = useState("");
   const pickupOnlyLocalEightHour = tripType === "local" && packageTier === "8hr_80km";
   const [pickup, setPickup] = useState<JourneyLocation | null>(null);
   const [stops, setStops] = useState<JourneyLocation[]>([]);
@@ -162,7 +160,12 @@ function BookingPage() {
   useEffect(() => {
     if (previousStepRef.current === step) return;
     previousStepRef.current = step;
-    window.scrollTo(0, 0);
+    const target = document.getElementById(`booking-step-${step}`);
+    if (!target) return;
+    const frame = window.requestAnimationFrame(() => {
+      target.scrollIntoView?.({ behavior: "smooth", block: "start" });
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [step]);
 
   useEffect(() => {
@@ -207,7 +210,6 @@ function BookingPage() {
   }
 
   const selectedCity = cities.find((c) => c.id === cityId);
-
   const pickupAt = useMemo(() => {
     if (!pickupDate || !pickupTime || !selectedCity?.timezone) return "";
     return pickupDateTimeToIso(pickupDate, pickupTime, selectedCity.timezone);
@@ -291,7 +293,9 @@ function BookingPage() {
   const pickupLabel = pickup?.label ?? "Pickup location";
   const destinationLabel = pickupOnlyLocalEightHour
     ? "Local use as per guest instructions"
-    : destination?.label ?? "Destination";
+    : tripType === "outstation"
+      ? outstationDestinationCity.trim() || "Destination city"
+      : (destination?.label ?? "Destination");
   const intermediateStopsText = stops
     .map((s) => s.label.trim())
     .filter(Boolean)
@@ -391,6 +395,8 @@ function BookingPage() {
   function setTrip(value: TripType) {
     setTripType(value);
     setPackageTier(packages[value][0]?.value ?? "custom");
+    setDestination(null);
+    setOutstationDestinationCity("");
     if (value !== "local") {
       setStops([]);
     }
@@ -446,8 +452,9 @@ function BookingPage() {
     }
     if (
       !pickup?.cityId ||
-      (!pickupOnlyLocalEightHour && !destination?.cityId && tripType !== "outstation") ||
-      (!pickupOnlyLocalEightHour && !destination) ||
+      (!pickupOnlyLocalEightHour && tripType === "outstation" && !outstationDestinationCity.trim()) ||
+      (!pickupOnlyLocalEightHour && tripType !== "outstation" && !destination?.cityId) ||
+      (!pickupOnlyLocalEightHour && tripType !== "outstation" && !destination) ||
       !pickupAt ||
       !vehicleId
     ) return;
@@ -480,9 +487,10 @@ function BookingPage() {
               : {}),
             ...(!pickupOnlyLocalEightHour
               ? {
-                  destinationAddress: [destination!.label, destination!.context]
-                    .filter(Boolean)
-                    .join(", "),
+                  destinationAddress:
+                    tripType === "outstation"
+                      ? `${outstationDestinationCity.trim()}, India`
+                      : [destination!.label, destination!.context].filter(Boolean).join(", "),
                 }
               : {}),
             ...(!pickupOnlyLocalEightHour && destination?.id
@@ -592,7 +600,11 @@ function BookingPage() {
   const journeyReady =
     canContinueJourney({
       pickup,
-      destination: pickupOnlyLocalEightHour ? null : destination,
+      destination:
+        pickupOnlyLocalEightHour || tripType === "outstation" ? null : destination,
+      ...(tripType === "outstation" && outstationDestinationCity.trim()
+        ? { destinationCity: outstationDestinationCity.trim() }
+        : {}),
       pickupAt,
       categoriesError,
       pickupOnly: pickupOnlyLocalEightHour,
@@ -609,7 +621,7 @@ function BookingPage() {
     categoriesError,
     selectedCategory,
     passengers,
-  }) && (categories.length === 0 || Boolean(selectedCategory && selectedVehicleModel));
+  });
   const rentalInputValidation: { valid: boolean; message?: string } = { valid: true };
   const canRequestOnlineFare = Boolean(
     cityHasApprovedOnlineRateCard(selectedCity) &&
@@ -750,7 +762,7 @@ function BookingPage() {
               </div>
             </div>
 
-            <div className="space-y-4">
+            <div id="booking-step-0" className="space-y-4 scroll-mt-28">
               <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <p className="eyebrow text-primary">{t("Available vehicles")}</p>
@@ -833,56 +845,15 @@ function BookingPage() {
                         );
                         setVehicleModel(availableModels.length === 1 ? availableModels[0]! : "");
                         invalidateQuote();
+                        setMessage("");
+                        setStep(1);
                       }}
                     />
                   ))}
                 </div>
               ) : null}
-              {selectedCategory && (selectedCategory.models?.length ?? 0) > 1 ? (
-                <label className="mt-5 block max-w-xl text-sm">
-                  <span className="eyebrow">{t("Choose the exact vehicle model")}</span>
-                  <select
-                    className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                    value={vehicleModel}
-                    onChange={(event) => {
-                      setVehicleModel(event.target.value);
-                      invalidateQuote();
-                    }}
-                  >
-                    <option value="">{t("Select a model")}</option>
-                    {selectedCategory.models?.map((model) => {
-                      const unavailable = selectedCategory.model_availability?.[model] === "unavailable";
-                      return (
-                        <option value={model} key={model} disabled={unavailable}>
-                          {model}
-                          {unavailable ? ` — ${t("Unavailable in this city")}` : ""}
-                        </option>
-                      );
-                    })}
-                  </select>
-                  <span className="mt-2 block text-xs text-muted-foreground">
-                    {t("The rate card is model-specific. Models without an approved rate for this city are marked unavailable.")}
-                  </span>
-                </label>
-              ) : null}
             </div>
 
-            <div className="flex flex-col-reverse gap-3 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <p className="max-w-2xl text-xs leading-relaxed text-muted-foreground">
-                {t("Fare availability is confirmed after you add your journey details.")}
-              </p>
-              <button
-                type="button"
-                disabled={!rideSelectionReady}
-                onClick={() => {
-                  setMessage("");
-                  setStep(1);
-                }}
-                className="w-full bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground transition hover:bg-primary-tint disabled:cursor-not-allowed disabled:opacity-40 sm:w-auto"
-              >
-                {t("Continue to journey")}
-              </button>
-            </div>
           </div>
         ) : null}
 
@@ -906,7 +877,34 @@ function BookingPage() {
               </button>
             </div>
             <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
-              <div className="space-y-8">
+              <div id="booking-step-1" className="space-y-8 scroll-mt-28">
+                {selectedCategory && (selectedCategory.models?.length ?? 0) > 1 ? (
+                  <label className="block max-w-xl text-sm">
+                    <span className="eyebrow">{t("Choose the exact vehicle model")}</span>
+                    <select
+                      className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                      value={vehicleModel}
+                      onChange={(event) => {
+                        setVehicleModel(event.target.value);
+                        invalidateQuote();
+                      }}
+                    >
+                      <option value="">{t("Select a model")}</option>
+                      {selectedCategory.models?.map((model) => {
+                        const unavailable = selectedCategory.model_availability?.[model] === "unavailable";
+                        return (
+                          <option value={model} key={model} disabled={unavailable}>
+                            {model}
+                            {unavailable ? ` — ${t("Unavailable in this city")}` : ""}
+                          </option>
+                        );
+                      })}
+                    </select>
+                    <span className="mt-2 block text-xs text-muted-foreground">
+                      {t("The rate card is model-specific. Models without an approved rate for this city are marked unavailable.")}
+                    </span>
+                  </label>
+                ) : null}
                 <div>
                   <p className="eyebrow mb-3">{t("Trip type")}</p>
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -927,36 +925,14 @@ function BookingPage() {
                 {tripType === "local" ? (
                   <div className="space-y-5">
                     <div>
-                      <p className="eyebrow mb-3">{t("Local rental package")}</p>
-                      <div className="grid gap-3 sm:grid-cols-2">
-                        {packages.local.map((option) => (
-                          <button
-                            type="button"
-                            key={option.value}
-                            aria-pressed={packageTier === option.value}
-                            onClick={() => {
-                              setPackageTier(option.value);
-                              if (option.value === "8hr_80km") {
-                                setDestination(null);
-                                setStops([]);
-                                setRouteEstimate(null);
-                              }
-                              invalidateQuote();
-                            }}
-                            className={`border px-4 py-4 text-xs font-semibold uppercase tracking-wider transition ${packageTier === option.value ? "border-primary bg-surface" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
-                          >
-                            {t(option.label)}
-                          </button>
-                        ))}
+                      <div className="border border-primary/40 bg-surface/40 p-4">
+                        <p className="eyebrow text-primary">{t("Local rental package")}</p>
+                        <p className="mt-2 text-sm font-semibold">{t(packages.local[0]!.label)}</p>
                       </div>
                       <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
-                        {packageTier === "8hr_80km"
-                          ? t(
-                              "For this pickup-only request, only the garage-distance charge and applicable tax are collected now. The 8-hour package fare will be confirmed later.",
-                            )
-                          : t(
-                              "The server applies the approved local package and mileage rules to the verified trip. If the billable distance exceeds 80 km, the 8-hour / 80-km package applies, with extras beyond that limit.",
-                            )}
+                        {t(
+                          "For this pickup-only request, only the garage-distance charge and applicable tax are collected now. The 8-hour package fare will be confirmed later.",
+                        )}
                       </p>
                     </div>
                     {!pickupOnlyLocalEightHour ? (
@@ -989,7 +965,35 @@ function BookingPage() {
                     }}
                   />
 
-                  {pickupOnlyLocalEightHour ? (
+                  {tripType === "outstation" ? (
+                    <label className="block text-sm" htmlFor="outstation-destination-city">
+                      <span className="eyebrow block text-foreground/60">
+                        {t("Destination")} {t("City")}
+                      </span>
+                      <input
+                        id="outstation-destination-city"
+                        name="outstation-destination-city"
+                        type="text"
+                        list="outstation-destination-city-options"
+                        autoComplete="off"
+                        autoCapitalize="words"
+                        maxLength={120}
+                        value={outstationDestinationCity}
+                        placeholder={`${t("City")}…`}
+                        onChange={(event) => {
+                          setOutstationDestinationCity(event.target.value);
+                          setRouteEstimate(null);
+                          invalidateQuote();
+                        }}
+                        className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
+                      />
+                      <datalist id="outstation-destination-city-options">
+                        {cities.map((city) => (
+                          <option key={city.id} value={cityDisplayName(city)} />
+                        ))}
+                      </datalist>
+                    </label>
+                  ) : pickupOnlyLocalEightHour ? (
                     <p className="border border-border/80 bg-background/60 p-4 text-sm text-muted-foreground">
                       {t("Local use as per guest instructions. Your pickup location is required; share your destinations with the driver.")}
                     </p>
@@ -1079,7 +1083,7 @@ function BookingPage() {
                     value={destination}
                     {...(selectedCity ? { cityName: selectedCity.name } : {})}
                     cityId={cityId}
-                    searchScope={tripType === "outstation" ? "india" : "selected_city"}
+                    searchScope="selected_city"
                     placeholder={t("Search any dropoff address, airport, hotel, city or landmark in India…")}
                     disabled={!cityId || citiesLoading || Boolean(citiesError)}
                     {...(!cityId
@@ -1203,7 +1207,7 @@ function BookingPage() {
                   {...(!pickupOnlyLocalEightHour && tripType === "local" && stops.length > 0
                     ? { stops }
                     : {})}
-                  destination={pickupOnlyLocalEightHour ? null : destination}
+                  destination={pickupOnlyLocalEightHour || tripType === "outstation" ? null : destination}
                   onRoute={setRouteEstimate}
                 />
                 {routeEstimate && !pickupOnlyLocalEightHour ? (
@@ -1254,7 +1258,8 @@ function BookingPage() {
                     {t("Vehicle availability could not be checked:")} {t(categoriesError)}
                   </p>
                 ) : null}
-                {(pickup && !pickup.bookable) || (destination && !destination.bookable) ? (
+                {(pickup && !pickup.bookable) ||
+                (tripType !== "outstation" && destination && !destination.bookable) ? (
                   <p
                     role="status"
                     className="border border-border p-4 text-sm text-muted-foreground"
@@ -1279,7 +1284,7 @@ function BookingPage() {
         ) : null}
 
         {step === 3 ? (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.8fr]">
+          <div id="booking-step-3" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.8fr]">
             <div>
               <p className="eyebrow text-primary">
                 {t(!canRequestOnlineFare &&
@@ -1596,7 +1601,7 @@ function BookingPage() {
         ) : null}
 
         {step === 4 ? (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.75fr]">
+          <div id="booking-step-4" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.75fr]">
             <div>
               <p className="eyebrow text-primary">{t("Step 04 · Details")}</p>
               <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Who’s travelling?")}</h2>
@@ -1801,7 +1806,7 @@ function BookingPage() {
         ) : null}
 
         {step === 5 ? (
-          <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.75fr]">
+          <div id="booking-step-5" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.75fr]">
             <div>
               <p className="eyebrow text-primary">
                 {t(selectedCategory?.pricing_type === "price_on_request"
@@ -1943,7 +1948,7 @@ function BookingPage() {
         ) : null}
 
         {step === 6 ? (
-          <div className="mt-8 max-w-2xl">
+          <div id="booking-step-6" className="mt-8 max-w-2xl scroll-mt-28">
                 <p className="eyebrow text-primary">{t("Step 06 · Payment")}</p>
             <h2 className="font-display mt-3 text-3xl font-bold uppercase">
               {t("Complete your booking")}

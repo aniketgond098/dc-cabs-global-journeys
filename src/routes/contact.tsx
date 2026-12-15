@@ -21,13 +21,13 @@ export const Route = createFileRoute("/contact")({
       {
         name: "description",
         content:
-          "Partner with DC Cabs for customized mobility and travel solutions across India and international destinations. Direct phone and WhatsApp contacts for our leadership team.",
+          "Partner with DC Cabs for customized mobility and travel solutions across India and international destinations. Contact numbers and WhatsApp details for our leadership team.",
       },
       { property: "og:title", content: "Contact DC Cabs — Leadership & Operations" },
       {
         property: "og:description",
         content:
-          "Direct mobile and WhatsApp lines for Suresh Mahto (Founder) and Kunal Suri (Co-Founder & Manager – Operations).",
+          "Contact information for Suresh Mahto (Founder) and Kunal Suri (Co-Founder & Manager – Operations).",
       },
     ],
   }),
@@ -50,7 +50,9 @@ function ContactPage() {
             <span className="text-foreground/40">{t("your clients.")}</span>
           </h1>
           <p className="mt-8 max-w-xl text-lg text-muted-foreground">
-            {t("Partner with DC Cabs for customized mobility and travel solutions across India and international destinations.")}
+            {t(
+              "Partner with DC Cabs for customized mobility and travel solutions across India and international destinations.",
+            )}
           </p>
         </Reveal>
 
@@ -74,9 +76,11 @@ function ContactPage() {
           <Reveal delay={200} as="aside" className="lg:sticky lg:top-28 lg:self-start">
             <div className="space-y-6">
               <div className="border-b border-border pb-3">
-                  <p className="eyebrow text-primary">{t("Direct Contacts")}</p>
+                <p className="eyebrow text-primary">{t("Direct Contacts")}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  {t("Connect directly with our leadership team for business enquiries, corporate delegations, and operational assistance.")}
+                  {t(
+                    "Connect directly with our leadership team for business enquiries, corporate delegations, and operational assistance.",
+                  )}
                 </p>
               </div>
 
@@ -96,7 +100,9 @@ function ContactPage() {
 
                   <div className="mt-6 space-y-3.5">
                     <p className="text-[0.68rem] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                      {t("Phone & WhatsApp")}
+                      {person.phones.every((phone) => !phone.telHref && !phone.whatsappHref)
+                        ? t("Phone")
+                        : t("Phone & WhatsApp")}
                     </p>
                     {person.phones.map((phone) => (
                       <div
@@ -116,13 +122,15 @@ function ContactPage() {
                             <div className="flex items-center gap-2">
                               <span
                                 className="block font-sans text-base font-semibold tracking-wide text-foreground"
-                                aria-label={`${t("WhatsApp number")} ${person.name} ${phone.display}`}
+                                aria-label={`${t("Phone")} ${person.name} ${phone.display}`}
                               >
                                 {phone.display}
                               </span>
-                              <span className="border border-emerald-500/30 bg-emerald-950/20 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-emerald-400">
-                                {t("WhatsApp")}
-                              </span>
+                              {phone.whatsappHref ? (
+                                <span className="border border-emerald-500/30 bg-emerald-950/20 px-2 py-0.5 text-[0.62rem] font-bold uppercase tracking-wider text-emerald-400">
+                                  {t("WhatsApp")}
+                                </span>
+                              ) : null}
                             </div>
                           )}
                         </div>
@@ -137,16 +145,18 @@ function ContactPage() {
                               <span>{t("Call")}</span>
                             </a>
                           ) : null}
-                          <a
-                            href={phone.whatsappHref}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-950/25 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400 transition-colors hover:border-emerald-400 hover:bg-emerald-900/40 focus-visible:outline-none"
-                            aria-label={`${t("Open WhatsApp chat")} ${person.name} ${phone.display}`}
-                          >
-                            <MessageCircle className="size-3.5" aria-hidden="true" />
-                            <span>{t("WhatsApp")}</span>
-                          </a>
+                          {phone.whatsappHref ? (
+                            <a
+                              href={phone.whatsappHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 border border-emerald-500/40 bg-emerald-950/25 px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400 transition-colors hover:border-emerald-400 hover:bg-emerald-900/40 focus-visible:outline-none"
+                              aria-label={`${t("Open WhatsApp chat")} ${person.name} ${phone.display}`}
+                            >
+                              <MessageCircle className="size-3.5" aria-hidden="true" />
+                              <span>{t("WhatsApp")}</span>
+                            </a>
+                          ) : null}
                         </div>
                       </div>
                     ))}

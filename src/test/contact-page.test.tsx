@@ -53,25 +53,25 @@ describe("leadership contacts data and links", () => {
     });
   });
 
-  it("verifies Suresh Mahto's phone, tel, and WhatsApp links (both callable)", () => {
+  it("shows Suresh Mahto's numbers without call or WhatsApp links", () => {
     const suresh = contactAt(1);
     expect(suresh.name).toBe("Suresh Mahto");
     expect(suresh.phones).toEqual([
       {
         raw: "+91 8779728005",
         display: "+91 87797 28005",
-        telHref: "tel:+918779728005",
-        whatsappHref: "https://wa.me/918779728005",
-        allowCall: true,
+        allowCall: false,
       },
       {
         raw: "+91 9870821082",
         display: "+91 98708 21082",
-        telHref: "tel:+919870821082",
-        whatsappHref: "https://wa.me/919870821082",
-        allowCall: true,
+        allowCall: false,
       },
     ]);
+    for (const phone of suresh.phones) {
+      expect(phone.telHref).toBeUndefined();
+      expect(phone.whatsappHref).toBeUndefined();
+    }
   });
 
   it("ensures Suresh Mahto has no LinkedIn profile listed", () => {

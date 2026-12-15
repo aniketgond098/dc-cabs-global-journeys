@@ -55,4 +55,27 @@ describe("booking journey readiness", () => {
       }),
     ).toBe(false);
   });
+
+  it("allows an outstation city name without fabricating a destination catalog ID", () => {
+    const pickupAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+
+    expect(
+      canContinueJourney({
+        pickup: activePickup,
+        destination: null,
+        destinationCity: "Jaipur",
+        pickupAt,
+        categoriesError: "",
+      }),
+    ).toBe(true);
+    expect(
+      canContinueJourney({
+        pickup: activePickup,
+        destination: null,
+        destinationCity: "  ",
+        pickupAt,
+        categoriesError: "",
+      }),
+    ).toBe(false);
+  });
 });

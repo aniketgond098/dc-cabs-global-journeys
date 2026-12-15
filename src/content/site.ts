@@ -14,7 +14,7 @@ export type ContactPhone = {
   raw: string;
   display: string;
   telHref?: string;
-  whatsappHref: string;
+  whatsappHref?: string;
   allowCall?: boolean;
 };
 
@@ -60,16 +60,12 @@ export const leadershipContacts: LeadershipContact[] = [
       {
         raw: "+91 8779728005",
         display: "+91 87797 28005",
-        telHref: "tel:+918779728005",
-        whatsappHref: "https://wa.me/918779728005",
-        allowCall: true,
+        allowCall: false,
       },
       {
         raw: "+91 9870821082",
         display: "+91 98708 21082",
-        telHref: "tel:+919870821082",
-        whatsappHref: "https://wa.me/919870821082",
-        allowCall: true,
+        allowCall: false,
       },
     ],
   },

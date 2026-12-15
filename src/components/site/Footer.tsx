@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { Mail, MapPin, Phone } from "lucide-react";
 import { contact, nav } from "@/content/site";
 import { BusinessGstInformation } from "./BusinessGstInformation";
 import { Logo } from "./Navbar";
@@ -8,24 +9,23 @@ export function Footer() {
   const { t, copy } = useSiteLanguage();
   return (
     <footer className="border-t border-border bg-background">
-      <div className="container-x grid gap-14 py-20 md:grid-cols-12">
-        <div className="md:col-span-5">
-          <Logo className="w-52" />
-          <p className="font-display mt-6 max-w-sm text-2xl font-bold uppercase">
-            {t("Pan-India & International")} <br />
-            <span className="text-muted-foreground">{t("Corporate Mobility & Travel Solutions")}</span>
+      <div className="container-x grid gap-9 py-10 sm:grid-cols-2 lg:grid-cols-12 lg:gap-8 lg:py-12">
+        <div className="sm:col-span-2 lg:col-span-4">
+          <Logo className="w-40" />
+          <p className="mt-3 max-w-sm text-sm leading-relaxed text-muted-foreground">
+            {t("Corporate Mobility & Travel Solutions")}
           </p>
-          <p className="mt-6 max-w-md text-sm leading-relaxed text-muted-foreground">
+          <p className="mt-2 max-w-md text-xs leading-relaxed text-muted-foreground/75">
             {t("footer destinations")}
           </p>
         </div>
 
-        <div className="md:col-span-3">
-          <p className="eyebrow mb-5">{t("Explore")}</p>
-          <ul className="space-y-3 text-sm">
+        <div className="lg:col-span-4">
+          <p className="eyebrow mb-4">{t("Explore")}</p>
+          <ul className="grid grid-cols-2 gap-x-5 gap-y-2.5 text-sm">
             {nav.map((n) => (
               <li key={n.to}>
-                <Link to={n.to} className="text-foreground/75 transition-colors hover:text-primary">
+                <Link to={n.to} className="text-foreground/70 transition-colors hover:text-primary">
                   {copy.nav[nav.indexOf(n)] ?? n.label}
                 </Link>
               </li>
@@ -33,41 +33,44 @@ export function Footer() {
           </ul>
         </div>
 
-        <div className="md:col-span-4">
-          <p className="eyebrow mb-5">{t("Contact")}</p>
+        <div className="lg:col-span-4">
+          <p className="eyebrow mb-4">{t("Contact")}</p>
           <ul className="space-y-3 text-sm">
             <li className="text-foreground">
-              {contact.person}
-              <span className="block text-muted-foreground">{t(contact.role)}</span>
+              <span className="font-medium">{contact.person}</span>
+              <span className="ml-2 text-xs text-muted-foreground">{t(contact.role)}</span>
             </li>
             <li>
-              <a href={contact.phoneHref} className="text-foreground/75 hover:text-primary">
+              <a
+                href={contact.phoneHref}
+                className="inline-flex items-center gap-2 text-foreground/75 transition-colors hover:text-primary"
+              >
+                <Phone className="size-3.5 text-primary" aria-hidden="true" />
                 {contact.phoneDisplay}
               </a>
             </li>
             <li>
               <a
-                href={contact.whatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="text-foreground/75 hover:text-primary"
+                href={`mailto:${contact.email}`}
+                className="inline-flex items-center gap-2 text-foreground/75 transition-colors hover:text-primary"
               >
-                {t("WhatsApp")}
-              </a>
-            </li>
-            <li>
-              <a href={`mailto:${contact.email}`} className="text-foreground/75 hover:text-primary">
+                <Mail className="size-3.5 text-primary" aria-hidden="true" />
                 {contact.email}
               </a>
             </li>
-            <li className="text-foreground/75">{t("45+ cities across India")}</li>
+            <li className="inline-flex items-center gap-2 text-xs text-muted-foreground">
+              <MapPin className="size-3.5 text-primary" aria-hidden="true" />
+              {t("45+ cities across India")}
+            </li>
           </ul>
         </div>
       </div>
       <BusinessGstInformation />
       <div className="border-t border-border">
-        <div className="container-x flex flex-col justify-between gap-2 py-6 text-xs text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} DC Cabs. {t("All rights reserved.")}</p>
+        <div className="container-x flex flex-col justify-between gap-2 py-4 text-xs text-muted-foreground sm:flex-row">
+          <p>
+            © {new Date().getFullYear()} DC Cabs. {t("All rights reserved.")}
+          </p>
           <p>{contact.website}</p>
         </div>
       </div>
