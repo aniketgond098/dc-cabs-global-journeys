@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { cityDisplayName, filterSupportedCities } from "@/lib/booking-selection";
 import type { SupportedCity } from "@/lib/booking-catalog";
 import { useSiteLanguage } from "@/lib/site-language";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 
 export function CityCatalogSelect({
   cities,
@@ -107,9 +108,10 @@ export function CityCatalogSelect({
         ) : null}
       </div>
       {loading ? (
-        <p role="status" className="mt-2 text-xs text-muted-foreground">
-          {t("Loading supported cities from the DC Cabs catalog…")}
-        </p>
+        <ThemedSpinner
+          label={t("Loading supported cities from the DC Cabs catalog…")}
+          className="mt-2 text-xs text-muted-foreground"
+        />
       ) : null}
       {error ? (
         <div role="alert" className="mt-3 text-sm text-muted-foreground">

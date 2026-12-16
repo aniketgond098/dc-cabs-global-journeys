@@ -5,6 +5,7 @@ import {
   type GeocodingSuggestion,
 } from "@/lib/map/geocoding";
 import { useSiteLanguage } from "@/lib/site-language";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 
 export type JourneyLocation = {
   id?: string;
@@ -272,13 +273,18 @@ export function LocationSearch({
             </button>
           ) : null}
           {!scopedSuggestions.length ? (
-            <p className="px-4 py-3 text-sm text-muted-foreground">
-              {searching
-                ? t("Searching places…")
-                : cityScoped
+            searching ? (
+              <ThemedSpinner
+                label={t("Searching places…")}
+                className="px-4 py-3 text-sm text-muted-foreground"
+              />
+            ) : (
+              <p className="px-4 py-3 text-sm text-muted-foreground">
+                {cityScoped
                   ? t("No matching places found in the selected city.")
                   : t("No matching places found in India.")}
-            </p>
+              </p>
+            )
           ) : null}
           {searchError ? (
             <p role="alert" className="px-4 py-3 text-sm text-muted-foreground">

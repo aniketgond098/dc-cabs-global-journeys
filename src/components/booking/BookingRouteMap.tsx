@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import type { JourneyLocation } from "./LocationSearch";
 import { getMapStyle } from "@/lib/map/style";
 import { useSiteLanguage } from "@/lib/site-language";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 import {
   defaultRoutingProvider,
   type RouteEstimate,
@@ -511,9 +512,9 @@ export function BookingRouteMap({
         </p>
       ) : null}
 
-      {pickup && destination && !mapReady && !mapError && !coordinatesUnavailable ? (
+      {(pickupCoordinates || destinationCoordinates) && !mapReady && !mapError && !coordinatesUnavailable ? (
         <div className="pointer-events-none absolute inset-0 grid place-items-center bg-charcoal/70 p-8 text-center">
-          <p className="text-sm text-muted-foreground">{t("Loading your route preview…")}</p>
+          <ThemedSpinner label={t("Loading your route preview…")} size="md" className="text-sm text-foreground" />
         </div>
       ) : null}
     </div>

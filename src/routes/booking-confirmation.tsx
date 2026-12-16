@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { homeLanguages } from "@/content/home-language";
 import { useSiteLanguage } from "@/lib/site-language";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 
 type BookingConfirmation = {
   booking_reference: string;
@@ -50,17 +51,21 @@ function BookingConfirmationPage() {
   ).get("booking_id");
   const [booking, setBooking] = useState<BookingConfirmation | null>(null);
   const [error, setError] = useState("");
+  const [statusLoading, setStatusLoading] = useState(true);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
     setError("");
+    setStatusLoading(true);
     if (!bookingId) {
       setError("The booking reference is missing.");
+      setStatusLoading(false);
       return;
     }
     const token = sessionStorage.getItem(`dc-payment:${bookingId}`);
     if (!token) {
       setError("This booking status cannot be accessed from this browser session.");
+      setStatusLoading(false);
       return;
     }
     const controller = new AbortController();
@@ -81,6 +86,7 @@ function BookingConfirmationPage() {
         if (!response.ok || !body.booking)
           throw new Error("Booking status could not be loaded.");
         setBooking(body.booking);
+        setStatusLoading(false);
         if (
           body.booking.payment_status === "pending" &&
           attempt < 15 &&
@@ -89,8 +95,10 @@ function BookingConfirmationPage() {
           timeout = window.setTimeout(() => void loadStatus(attempt + 1), 2_000);
         }
       } catch (cause: unknown) {
-        if (!controller.signal.aborted)
+        if (!controller.signal.aborted) {
           setError("Booking status could not be loaded.");
+          setStatusLoading(false);
+        }
       }
     };
     void loadStatus();
@@ -173,6 +181,7 @@ function BookingConfirmationPage() {
               type="button"
               onClick={() => {
                 setBooking(null);
+                setStatusLoading(true);
                 setRetryCount((count) => count + 1);
               }}
               className="mt-5 border border-border px-5 py-3 text-xs font-semibold uppercase tracking-[0.2em]"
@@ -189,9 +198,11 @@ function BookingConfirmationPage() {
         </div>
       ) : (
         <div className="mt-8">
-          <p role={error ? "alert" : "status"} className="text-muted-foreground">
-            {error ? t(error) : t("Loading the latest booking status…")}
-          </p>
+          {error ? (
+            <p role="alert" className="text-muted-foreground">{t(error)}</p>
+          ) : statusLoading ? (
+            <ThemedSpinner label={t("Loading the latest booking status…")} size="md" />
+          ) : null}
           {error ? (
             <button
               type="button"

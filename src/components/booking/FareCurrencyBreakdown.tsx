@@ -3,6 +3,7 @@ import { Coins } from "lucide-react";
 import { homeLanguages } from "@/content/home-language";
 import { displayCurrencies, isDisplayCurrency, type DisplayCurrency } from "@/lib/currency";
 import { useSiteLanguage } from "@/lib/site-language";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 
 type FareLine = [string, number | string | null];
 
@@ -175,7 +176,7 @@ export function FareCurrencyBreakdown({
               </p>
             </>
           ) : rateLoading ? (
-            <p>{t("Getting an indicative exchange rate…")}</p>
+            <ThemedSpinner label={t("Getting an indicative exchange rate…")} />
           ) : (
             <p>{t("Conversion unavailable")}</p>
           )}

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { BusinessGstInformation } from "@/components/site/BusinessGstInformation";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 import { useSiteLanguage } from "@/lib/site-language";
 
 declare global {
@@ -166,7 +167,11 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
         disabled={busy}
         className="mt-6 w-full bg-primary px-5 py-4 text-xs font-bold uppercase tracking-[0.2em] text-primary-foreground disabled:opacity-50"
       >
-        {busy ? t("Opening secure checkout…") : t("Pay securely")}
+        {busy ? (
+          <ThemedSpinner label={t("Opening secure checkout…")} tone="inverse" />
+        ) : (
+          t("Pay securely")
+        )}
       </button>
       {message ? (
         <p role="status" className="mt-4 text-sm text-muted-foreground">

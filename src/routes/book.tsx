@@ -7,6 +7,7 @@ import { formatKilometres } from "@/lib/formatting";
 import { BookingProgress } from "@/components/booking/BookingProgress";
 import { JourneyLocation, LocationSearch } from "@/components/booking/LocationSearch";
 import { PaymentCheckout } from "@/components/booking/PaymentCheckout";
+import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 import { VehicleCategoryCard } from "@/components/booking/VehicleCategoryCard";
 import { CityCatalogSelect } from "@/components/booking/CityCatalogSelect";
 import {
@@ -466,12 +467,13 @@ function BookingPage() {
     invalidateQuote();
   }
 
-  async function requestQuote() {
+  async function requestQuote(advanceToGuestDetails = false) {
     if (isLocalCatalogMockEnabled()) {
       setPricingUnavailable(true);
       setMessage(
         "Local mock catalog is active. Fare requests, bookings and payments are disabled; no request was sent.",
       );
+      if (advanceToGuestDetails) setStep(3);
       return;
     }
     if (
@@ -481,20 +483,26 @@ function BookingPage() {
       (!pickupOnlyLocalEightHour && tripType !== "outstation" && !destination) ||
       !pickupAt ||
       !vehicleId
-    ) return;
+    ) {
+      if (advanceToGuestDetails) setStep(3);
+      return;
+    }
     if (!selectedVehicleModel) {
       setMessage("No available vehicle model is configured for this category.");
+      if (advanceToGuestDetails) setStep(3);
       return;
     }
     if (hasUnsupportedIntermediateStops(stops)) {
       setMessage(
         "Online quotes currently support journeys with one pickup and one destination only. Remove every intermediate stop before requesting a fare.",
       );
+      if (advanceToGuestDetails) setStep(3);
       return;
     }
     setBusy(true);
     setMessage("");
     setPricingUnavailable(false);
+    if (advanceToGuestDetails) setStep(4);
     try {
       const response = await fetch("/api/v1/quotes", {
         method: "POST",
@@ -554,12 +562,15 @@ function BookingPage() {
               : "A fare could not be created. Please review your journey and try again.",
           );
         }
+        if (advanceToGuestDetails) setStep(3);
         return;
       }
       setQuote(result);
+      if (advanceToGuestDetails) setStep(4);
     } catch (err) {
       console.error("[book] quote request failed:", err);
       setMessage("We could not reach the fare service. Please try again.");
+      if (advanceToGuestDetails) setStep(3);
     } finally {
       setBusy(false);
     }
@@ -800,7 +811,7 @@ function BookingPage() {
                 </div>
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   {categoriesLoading ? (
-                    <span role="status">{t("Loading vehicles…")}</span>
+                    <ThemedSpinner label={t("Loading vehicles…")} className="text-xs" />
                   ) : categoriesError ? null : categories.length > 0 ? (
                     <span>{categories.length} {t("categories")}</span>
                   ) : null}
@@ -812,9 +823,12 @@ function BookingPage() {
                 </div>
               </div>
               {categoriesLoading ? (
-                <p role="status" className="border border-border p-6 text-sm text-muted-foreground">
-                  {t("Loading vehicle categories from the DC Cabs catalog…")}
-                </p>
+                <div className="border border-border p-6">
+                  <ThemedSpinner
+                    label={t("Loading vehicle categories from the DC Cabs catalog…")}
+                    className="text-sm text-muted-foreground"
+                  />
+                </div>
               ) : null}
               {!categoriesLoading && categoriesError ? (
                 <div role="alert" className="border border-border p-5 text-sm">
@@ -1271,14 +1285,29 @@ function BookingPage() {
                 ) : null}
                 <button
                   type="button"
-                  disabled={!journeyReady}
+                  disabled={!journeyReady || busy}
+                  aria-busy={busy}
                   onClick={() => {
                     setMessage("");
-                    setStep(3);
+                    if (canRequestOnlineFare) {
+                      void requestQuote(true);
+                    } else {
+                      setStep(3);
+                    }
                   }}
                   className="w-full bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground transition hover:bg-primary-tint disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  {t("Continue to fare")}
+                  {busy ? (
+                    <ThemedSpinner
+                      label={t("Generating your fare…")}
+                      tone="inverse"
+                      className="justify-center text-xs"
+                    />
+                  ) : canRequestOnlineFare ? (
+                    t("Continue to guest details")
+                  ) : (
+                    t("Continue to fare")
+                  )}
                 </button>
               </div>
             </div>
@@ -1549,14 +1578,14 @@ function BookingPage() {
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => void requestQuote()}
+                    onClick={() => void requestQuote(true)}
                     className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
                   >
-                    {busy
-                      ? t("Requesting fare…")
-                      : quoteExpired
-                        ? t("Request new fare")
-                        : t("Request fare")}
+                    {busy ? (
+                      <ThemedSpinner label={t("Generating your fare…")} tone="inverse" />
+                    ) : (
+                      t("Try again")
+                    )}
                   </button>
                 )}
               </div>
@@ -1802,7 +1831,14 @@ function BookingPage() {
                 </div>
               ) : null}
             </div>
-            {selectedCategory && !canRequestOnlineFare ? (
+            {busy && !quote ? (
+              <div className="min-w-0 self-start border border-primary/40 bg-charcoal p-5 sm:p-6">
+                <ThemedSpinner label={t("Generating your fare…")} size="md" className="eyebrow" />
+                <p className="mt-4 text-sm leading-relaxed text-muted-foreground">
+                  {t("We’re checking the current server rate for your journey.")}
+                </p>
+              </div>
+            ) : selectedCategory && !canRequestOnlineFare ? (
               <div className="min-w-0 self-start border border-border bg-charcoal p-4 sm:p-6">
                 <p className="eyebrow text-primary">
                   {selectedCategory?.pricing_type === "unclassified"
@@ -1953,7 +1989,11 @@ function BookingPage() {
                   onClick={() => void createBooking()}
                   className="bg-primary px-6 py-4 text-xs font-bold uppercase tracking-[0.18em] text-primary-foreground disabled:opacity-40"
                 >
-                  {busy ? t("Securing booking…") : t("Continue to secure payment")}
+                  {busy ? (
+                    <ThemedSpinner label={t("Securing booking…")} tone="inverse" />
+                  ) : (
+                    t("Continue to secure payment")
+                  )}
                 </button>
               </div>
             </div>
