@@ -630,24 +630,6 @@ export async function handleCatalog(
         ),
       ];
       const effectiveAt = pickupAt ?? new Date().toISOString();
-      let pricedModels = new Set<string>();
-      if (fixedModels.length > 0) {
-        const { data: rules, error: pricingError } = await database
-          .from("pricing_rules")
-          .select("vehicle_model")
-          .eq("origin_city_id", cityId)
-          .eq("is_active", true)
-          .eq("approval_status", "approved")
-          .in("vehicle_model", fixedModels)
-          .lte("effective_from", effectiveAt)
-          .or(`effective_until.is.null,effective_until.gt.${effectiveAt}`);
-        if (pricingError) throw pricingError;
-        pricedModels = new Set(
-          (rules ?? [])
-            .map((rule) => (rule as { vehicle_model?: string | null }).vehicle_model)
-            .filter((model): model is string => Boolean(model)),
-        );
-      }
       const catalogModels = [
         ...new Set(
           categoryRows.flatMap((entry) => {
@@ -656,23 +638,43 @@ export async function handleCatalog(
           }),
         ),
       ];
-      let unavailableModels = new Set<string>();
-      if (catalogModels.length > 0) {
-        const { data: availabilityRows, error: availabilityError } = await database
-          .from("city_vehicle_model_availability")
-          .select("vehicle_category_id,vehicle_model,is_available")
-          .eq("city_id", cityId)
-          .in("vehicle_model", catalogModels);
-        if (availabilityError) throw availabilityError;
-        unavailableModels = new Set(
-          (availabilityRows ?? [])
-            .filter((row) => (row as { is_available?: boolean }).is_available === false)
-            .map((row) => {
-              const value = row as { vehicle_category_id: string; vehicle_model: string };
-              return `${value.vehicle_category_id}:${value.vehicle_model}`;
-            }),
-        );
-      }
+      const [pricingResult, availabilityResult] = await Promise.all([
+        (async () => {
+          if (fixedModels.length === 0) return { data: [], error: null };
+          return database
+            .from("pricing_rules")
+            .select("vehicle_model")
+            .eq("origin_city_id", cityId)
+            .eq("is_active", true)
+            .eq("approval_status", "approved")
+            .in("vehicle_model", fixedModels)
+            .lte("effective_from", effectiveAt)
+            .or(`effective_until.is.null,effective_until.gt.${effectiveAt}`);
+        })(),
+        (async () => {
+          if (catalogModels.length === 0) return { data: [], error: null };
+          return database
+            .from("city_vehicle_model_availability")
+            .select("vehicle_category_id,vehicle_model,is_available")
+            .eq("city_id", cityId)
+            .in("vehicle_model", catalogModels);
+        })(),
+      ]);
+      if (pricingResult.error) throw pricingResult.error;
+      if (availabilityResult.error) throw availabilityResult.error;
+      const pricedModels = new Set(
+        (pricingResult.data ?? [])
+          .map((rule) => (rule as { vehicle_model?: string | null }).vehicle_model)
+          .filter((model): model is string => Boolean(model)),
+      );
+      const unavailableModels = new Set(
+        (availabilityResult.data ?? [])
+          .filter((row) => (row as { is_available?: boolean }).is_available === false)
+          .map((row) => {
+            const value = row as { vehicle_category_id: string; vehicle_model: string };
+            return `${value.vehicle_category_id}:${value.vehicle_model}`;
+          }),
+      );
       return json({
         data: categoryRows.map((entry) => {
           const category = entry.vehicle_categories as CatalogVehicleCategory | null;

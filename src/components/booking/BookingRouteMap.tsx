@@ -4,6 +4,7 @@ import type { JourneyLocation } from "./LocationSearch";
 import { getMapStyle } from "@/lib/map/style";
 import { useSiteLanguage } from "@/lib/site-language";
 import { ThemedSpinner } from "@/components/site/ThemedSpinner";
+import { loadBookingMapModules } from "@/lib/booking-map-loader";
 import {
   defaultRoutingProvider,
   type RouteEstimate,
@@ -327,7 +328,7 @@ export function BookingRouteMap({
     // Otherwise initialize MapLibre
     let resizeObserver: ResizeObserver | null = null;
 
-    void Promise.all([import("maplibre-gl"), import("maplibre-gl/dist/maplibre-gl-worker.mjs?url")])
+    void loadBookingMapModules()
       .then(([module, workerModule]) => {
         if (disposed || !containerRef.current) return;
         const maplibregl = module;

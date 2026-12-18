@@ -6,6 +6,45 @@ import { useSiteLanguage } from "@/lib/site-language";
 import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 
 type FareLine = [string, number | string | null];
+type ExchangeRate = { rate: number; date: string };
+
+const exchangeRateCache = new Map<string, { value: ExchangeRate; expiresAt: number }>();
+const exchangeRateRequests = new Map<string, Promise<ExchangeRate>>();
+
+function getExchangeRate(base: string, currency: string): Promise<ExchangeRate> {
+  const key = `${base}:${currency}`;
+  const cached = exchangeRateCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.value);
+  if (cached) exchangeRateCache.delete(key);
+
+  const pending = exchangeRateRequests.get(key);
+  if (pending) return pending;
+
+  const request = fetch(
+    `/api/v1/currency-rate?base=${encodeURIComponent(base)}&currency=${encodeURIComponent(currency)}`,
+  )
+    .then(async (response) => {
+      if (!response.ok) throw new Error("Exchange rate unavailable.");
+      const body: unknown = await response.json();
+      if (
+        typeof body !== "object" ||
+        body === null ||
+        !("rate" in body) ||
+        typeof body.rate !== "number" ||
+        !Number.isFinite(body.rate) ||
+        !("date" in body) ||
+        typeof body.date !== "string"
+      ) {
+        throw new Error("Exchange rate response was invalid.");
+      }
+      const value = { rate: body.rate, date: body.date };
+      exchangeRateCache.set(key, { value, expiresAt: Date.now() + 5 * 60_000 });
+      return value;
+    })
+    .finally(() => exchangeRateRequests.delete(key));
+  exchangeRateRequests.set(key, request);
+  return request;
+}
 
 function money(value: unknown, currency: string, locale: string, wholeUnits = false) {
   if (value === null || value === undefined || value === "") return "—";
@@ -69,37 +108,29 @@ export function FareCurrencyBreakdown({
       setRateLoading(false);
       return;
     }
-    const controller = new AbortController();
+    let active = true;
+    const cached = exchangeRateCache.get(`${quoteCurrency}:${currency}`);
+    if (cached && cached.expiresAt > Date.now()) {
+      setExchangeRate(cached.value);
+      setRateLoading(false);
+      return () => {
+        active = false;
+      };
+    }
     setRateLoading(true);
-    void fetch(
-      `/api/v1/currency-rate?base=${encodeURIComponent(quoteCurrency)}&currency=${encodeURIComponent(currency)}`,
-      {
-        signal: controller.signal,
-      },
-    )
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Exchange rate unavailable.");
-        const body: unknown = await response.json();
-        if (
-          typeof body !== "object" ||
-          body === null ||
-          !("rate" in body) ||
-          typeof body.rate !== "number" ||
-          !Number.isFinite(body.rate) ||
-          !("date" in body) ||
-          typeof body.date !== "string"
-        ) {
-          throw new Error("Exchange rate response was invalid.");
-        }
-        if (!controller.signal.aborted) setExchangeRate({ rate: body.rate, date: body.date });
+    void getExchangeRate(quoteCurrency, currency)
+      .then((rate) => {
+        if (active) setExchangeRate(rate);
       })
       .catch(() => {
-        if (!controller.signal.aborted) setExchangeRate(null);
+        if (active) setExchangeRate(null);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setRateLoading(false);
+        if (active) setRateLoading(false);
       });
-    return () => controller.abort();
+    return () => {
+      active = false;
+    };
   }, [currency, quoteCurrency]);
 
   const converted = exchangeRate !== null;

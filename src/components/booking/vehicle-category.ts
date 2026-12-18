@@ -2,15 +2,15 @@ import fallbackSedan from "@/assets/fleet-sedan.jpg";
 import fallbackSuv from "@/assets/fleet-suv.jpg";
 import fallbackLuxury from "@/assets/fleet-luxury.jpg";
 import fallbackCoach from "@/assets/fleet-coach.jpg";
-import dzireImg from "@/assets/images/mumbai_sedan_dzire_1793629725655.jpg";
-import ertigaImg from "@/assets/images/mumbai_suv_ertiga_1793629726349.jpg";
-import crystaImg from "@/assets/images/mumbai_innova_crysta_1793629725904.jpg";
-import hycrossImg from "@/assets/images/mumbai_innova_hycross_1793629726794.jpg";
-import fortunerImg from "@/assets/images/mumbai_exclusive_fortuner_1793629727557.jpg";
-import camryImg from "@/assets/images/mumbai_camry_sedan_1793629728073.jpg";
-import mercedesImg from "@/assets/images/mumbai_luxury_mercedes_1793629728611.jpg";
-import vellfireImg from "@/assets/images/mumbai_luxury_vellfire_1793629728585.jpg";
-import urbaniaImg from "@/assets/images/mumbai_urbania_coach_1793629729539.jpg";
+import dzireImg from "@/assets/images/mumbai_sedan_dzire_1793629725655.webp";
+import ertigaImg from "@/assets/images/mumbai_suv_ertiga_1793629726349.webp";
+import crystaImg from "@/assets/images/mumbai_innova_crysta_1793629725904.webp";
+import hycrossImg from "@/assets/images/mumbai_innova_hycross_1793629726794.webp";
+import fortunerImg from "@/assets/images/mumbai_exclusive_fortuner_1793629727557.webp";
+import camryImg from "@/assets/images/mumbai_camry_sedan_1793629728073.webp";
+import mercedesImg from "@/assets/images/mumbai_luxury_mercedes_1793629728611.webp";
+import vellfireImg from "@/assets/images/mumbai_luxury_vellfire_1793629728585.webp";
+import urbaniaImg from "@/assets/images/mumbai_urbania_coach_1793629729539.webp";
 
 export type Category = {
   id: string;

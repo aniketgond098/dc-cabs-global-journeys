@@ -9,6 +9,7 @@ export function VehicleCategoryCard({
   disabled = false,
   fareAvailability,
   disabledReason,
+  priority = false,
 }: {
   category: Category;
   selected: boolean;
@@ -16,6 +17,7 @@ export function VehicleCategoryCard({
   disabled?: boolean;
   fareAvailability?: string;
   disabledReason?: string;
+  priority?: boolean;
 }) {
   const { t } = useSiteLanguage();
 
@@ -25,15 +27,17 @@ export function VehicleCategoryCard({
       aria-pressed={selected}
       onClick={onSelect}
       disabled={disabled}
-      className={`group flex h-full w-full flex-col overflow-hidden border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-55 ${selected ? "border-primary bg-surface" : "border-border bg-charcoal hover:border-foreground/40"}`}
+      className={`booking-vehicle-card group flex h-full w-full flex-col overflow-hidden border text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-55 ${selected ? "is-selected border-primary bg-surface" : "border-border bg-charcoal hover:border-foreground/40"}`}
     >
       <div className="relative aspect-[16/9] w-full overflow-hidden">
         <img
           src={categoryImage(category)}
           alt={t(category.name)}
           referrerPolicy="no-referrer"
-          className="size-full object-cover opacity-85 transition duration-700 group-hover:scale-105 group-hover:opacity-100"
-          loading="lazy"
+          className="booking-vehicle-card__image size-full object-cover opacity-85 transition duration-500 group-hover:scale-[1.035] group-hover:opacity-100"
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          decoding="async"
         />
         <span className="absolute inset-0 bg-gradient-to-t from-background/90 via-transparent to-transparent" />
         <span

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BusinessGstInformation } from "@/components/site/BusinessGstInformation";
 import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 import { useSiteLanguage } from "@/lib/site-language";
@@ -36,18 +36,26 @@ type CheckoutResponse = {
   razorpay_signature?: string;
 };
 
+let checkoutScriptPromise: Promise<void> | null = null;
+
 async function ensureCheckoutScript(): Promise<void> {
   if (window.Razorpay) return;
-  await new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
-    );
-    const script = existing ?? document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Checkout could not be loaded."));
-    if (!existing) document.head.append(script);
-  });
+  if (!checkoutScriptPromise) {
+    checkoutScriptPromise = new Promise<void>((resolve, reject) => {
+      const existing = document.querySelector<HTMLScriptElement>(
+        'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
+      );
+      const script = existing ?? document.createElement("script");
+      script.src = "https://checkout.razorpay.com/v1/checkout.js";
+      script.onload = () => resolve();
+      script.onerror = () => reject(new Error("Checkout could not be loaded."));
+      if (!existing) document.head.append(script);
+    }).catch((error: unknown) => {
+      checkoutScriptPromise = null;
+      throw error;
+    });
+  }
+  await checkoutScriptPromise;
 }
 
 export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
@@ -56,6 +64,12 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
   const [message, setMessage] = useState("");
   const [statusCheckAvailable, setStatusCheckAvailable] = useState(false);
   const statusHref = `/booking-confirmation?booking_id=${encodeURIComponent(booking.id)}`;
+
+  useEffect(() => {
+    // Prepare the hosted checkout while the customer reviews this payment step.
+    // No payment order is created until they press the secure payment button.
+    void ensureCheckoutScript().catch(() => undefined);
+  }, []);
 
   async function startCheckout() {
     if (busy) return;
@@ -135,7 +149,7 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
   }
 
   return (
-    <div className="border border-border bg-charcoal p-6">
+    <div className="booking-payment-card border border-border bg-charcoal p-6">
       <p className="eyebrow text-primary">{t("Secure payment")}</p>
       <p className="mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {t("Total payable")}
@@ -159,7 +173,9 @@ export function PaymentCheckout({ booking }: { booking: BookingPayment }) {
           </div>
         </dl>
       ) : null}
-      <p className="mt-2 text-sm text-muted-foreground">{t("Booking")} {booking.bookingReference}</p>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {t("Booking")} {booking.bookingReference}
+      </p>
       <BusinessGstInformation compact />
       <button
         type="button"

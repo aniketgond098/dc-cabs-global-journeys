@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FareCurrencyBreakdown } from "@/components/booking/FareCurrencyBreakdown";
 import { BookingRouteMap, type RouteEstimate } from "@/components/booking/BookingRouteMap";
+import { preloadBookingRouteMap } from "@/lib/booking-map-loader";
 import { calculateTrafficAwareDuration } from "@/lib/map/routing";
 import { formatKilometres } from "@/lib/formatting";
 import { BookingProgress } from "@/components/booking/BookingProgress";
@@ -67,6 +68,9 @@ const packages: Record<TripType, { value: string; label: string }[]> = {
   airport_transfer: [{ value: "airport_transfer", label: "Airport Transfer" }],
 };
 
+const bookingCatalogCache = new Map<string, { categories: Category[]; expiresAt: number }>();
+let supportedCitiesCache: { cities: SupportedCity[]; expiresAt: number } | null = null;
+
 function todayDate(timeZone?: string) {
   if (timeZone) return dateInTimeZone(new Date(), timeZone);
   const date = new Date();
@@ -118,6 +122,7 @@ export const Route = createFileRoute("/book")({
 function BookingPage() {
   const { language, t } = useSiteLanguage();
   const [step, setStep] = useState(0);
+  const [hasVisitedJourney, setHasVisitedJourney] = useState(false);
   const previousStepRef = useRef(step);
   const [cityId, setCityId] = useState("");
   const [cities, setCities] = useState<SupportedCity[]>([]);
@@ -140,7 +145,6 @@ function BookingPage() {
   const [vehicleId, setVehicleId] = useState("");
   const [vehicleModel, setVehicleModel] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
-  const categoriesCacheRef = useRef(new Map<string, { categories: Category[]; expiresAt: number }>());
   const [categoriesLoading, setCategoriesLoading] = useState(false);
   const [categoryRetry, setCategoryRetry] = useState(0);
   const [categoriesError, setCategoriesError] = useState("");
@@ -172,16 +176,25 @@ function BookingPage() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const cached = supportedCitiesCache;
+    if (cityCatalogRetry === 0 && cached && cached.expiresAt > Date.now()) {
+      setCities(cached.cities);
+      setCitiesError("");
+      setCitiesLoading(false);
+      return () => controller.abort();
+    }
     setCitiesLoading(true);
     setCitiesError("");
-    setCities([]);
-    setCityId("");
 
     void (async () => {
       try {
         const activeCities = await loadSupportedCities((input, init) =>
           fetchBookingCatalog(input, { ...init, signal: controller.signal }),
         );
+        supportedCitiesCache = {
+          cities: activeCities,
+          expiresAt: Date.now() + 60_000,
+        };
         setCities(activeCities);
         if (!activeCities.length)
           setCitiesError("No cities are currently available for online booking.");
@@ -202,6 +215,7 @@ function BookingPage() {
       setCategories([]);
       setVehicleId("");
       setVehicleModel("");
+      setCategoryRetry(0);
       setCategoriesError("");
       setPickup(null);
       setAirportFlightNumber("");
@@ -369,11 +383,12 @@ function BookingPage() {
       setVehicleModel("");
       return;
     }
-    const cached = categoriesCacheRef.current.get(cityId);
-    if (cached && cached.expiresAt > Date.now()) {
+    const cached = bookingCatalogCache.get(cityId);
+    if (categoryRetry === 0 && cached && cached.expiresAt > Date.now()) {
       setCategories(cached.categories);
       setCategoriesLoading(false);
       setCategoriesError("");
+      if (cached.categories.length > 0) preloadBookingRouteMap();
       return;
     }
     const controller = new AbortController();
@@ -392,11 +407,12 @@ function BookingPage() {
         const loadedCategories = result.data
           .map((entry) => entry.vehicle_categories)
           .filter((entry): entry is Category => Boolean(entry));
-        categoriesCacheRef.current.set(cityId, {
+        bookingCatalogCache.set(cityId, {
           categories: loadedCategories,
           expiresAt: Date.now() + 60_000,
         });
         setCategories(loadedCategories);
+        if (loadedCategories.length > 0) preloadBookingRouteMap();
       })
       .catch((cause: unknown) => {
         if (!controller.signal.aborted)
@@ -684,12 +700,12 @@ function BookingPage() {
   };
 
   return (
-    <section id="booking-flow" className="container-x min-h-[75vh] py-24 md:py-32">
-      <div className="mx-auto max-w-6xl">
+    <section id="booking-flow" className="booking-page container-x min-h-[75vh] py-20 md:py-28">
+      <div className="booking-shell mx-auto max-w-6xl">
         <p className="eyebrow flex items-center gap-3 text-primary">
           <span className="h-px w-8 bg-primary" /> DC Cabs · {t("Online booking")}
         </p>
-        <div className="mt-6 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
+        <div className="booking-heading mt-6 grid gap-8 md:grid-cols-[1fr_auto] md:items-end">
           <div>
             <h1 className="font-display text-[clamp(2.25rem,7vw,6rem)] font-extrabold uppercase">
               {t("Plan your journey")}
@@ -701,7 +717,7 @@ function BookingPage() {
           <p className="eyebrow text-foreground/60">{t("Premium mobility, thoughtfully arranged")}</p>
         </div>
 
-        <div className="mt-12 border-y border-border py-6">
+        <div className="mt-10">
           <BookingProgress
             step={progressStep}
             canNavigateToStep={canNavigateToStep}
@@ -741,8 +757,8 @@ function BookingPage() {
         ) : null}
 
         {step === 0 ? (
-          <div className="mt-8 space-y-7">
-            <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
+          <div className="booking-step booking-step--selection mt-8 space-y-7">
+            <div className="booking-step-heading flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
               <div>
                 <p className="eyebrow text-primary">{t("Step 01 · Ride selection")}</p>
                 <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Choose your ride")}</h2>
@@ -752,7 +768,7 @@ function BookingPage() {
               </div>
             </div>
 
-            <div className="grid gap-5 border border-border bg-charcoal p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,0.48fr)] sm:items-start sm:p-5">
+            <div className="booking-selection-controls grid gap-5 border border-border bg-charcoal p-4 sm:grid-cols-[minmax(0,1fr)_minmax(16rem,0.48fr)] sm:items-start sm:p-5">
               <div className="min-w-0">
                 <CityCatalogSelect
                   cities={cities}
@@ -801,7 +817,7 @@ function BookingPage() {
               </div>
             </div>
 
-            <div id="booking-step-0" className="space-y-4 scroll-mt-28">
+            <div id="booking-step-0" className="booking-vehicle-section space-y-4 scroll-mt-28">
               <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-4">
                 <div>
                   <p className="eyebrow text-primary">{t("Available vehicles")}</p>
@@ -858,11 +874,12 @@ function BookingPage() {
                 </p>
               ) : null}
               {categories.length > 0 ? (
-                <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
-                  {categories.map((category) => (
+                <div className="booking-vehicle-grid grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+                  {categories.map((category, index) => (
                     <VehicleCategoryCard
                       key={category.id}
                       category={category}
+                      priority={index === 0}
                       selected={vehicleId === category.id}
                       disabled={
                         category.passenger_capacity < passengers ||
@@ -886,6 +903,7 @@ function BookingPage() {
                           (model) => category.model_availability?.[model] !== "unavailable",
                         );
                         setVehicleModel(availableModels[0] ?? "");
+                        setHasVisitedJourney(true);
                         invalidateQuote();
                         setMessage("");
                         setStep(1);
@@ -899,9 +917,9 @@ function BookingPage() {
           </div>
         ) : null}
 
-        {step === 1 ? (
-          <div>
-            <div className="mb-8 flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
+        {step === 1 || hasVisitedJourney ? (
+          <div className={`booking-step booking-step--journey ${step === 1 ? "" : "hidden"}`}>
+            <div className="booking-step-heading mb-8 flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-end">
               <div>
                 <p className="eyebrow text-primary">{t("Step 02 · Journey details")}</p>
                 <h2 className="font-display mt-3 text-3xl font-bold uppercase">{t("Add your journey")}</h2>
@@ -918,18 +936,21 @@ function BookingPage() {
                 {t("Edit ride selection")}
               </button>
             </div>
-            <div className="mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
-              <div id="booking-step-1" className="space-y-8 scroll-mt-28">
+            <div className="booking-journey-layout mt-8 grid gap-8 lg:grid-cols-[1fr_0.95fr]">
+              <div
+                id="booking-step-1"
+                className="booking-panel booking-journey-form space-y-8 scroll-mt-28"
+              >
                 <div>
                   <p className="eyebrow mb-3">{t("Trip type")}</p>
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="booking-choice-grid grid gap-3 sm:grid-cols-3">
                     {(["local", "outstation", "airport_transfer"] as TripType[]).map((type) => (
                       <button
                         type="button"
                         key={type}
                         aria-pressed={tripType === type}
                         onClick={() => setTrip(type)}
-                        className={`border px-4 py-4 text-left text-xs font-semibold uppercase tracking-[0.13em] transition ${tripType === type ? "border-primary bg-surface text-foreground" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
+                        className={`booking-choice border px-4 py-4 text-left text-xs font-semibold uppercase tracking-[0.13em] transition ${tripType === type ? "is-active border-primary bg-surface text-foreground" : "border-border bg-charcoal text-muted-foreground hover:text-foreground"}`}
                       >
                         {type === "airport_transfer" ? t("Airport transfer") : t(type)}
                       </button>
@@ -1217,7 +1238,7 @@ function BookingPage() {
                 </p>
               </div>
 
-              <div className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+              <div className="booking-journey-aside space-y-4 lg:sticky lg:top-24 lg:self-start">
                 <BookingRouteMap
                   pickup={pickup}
                   {...(!pickupOnlyLocalEightHour && tripType === "local" && stops.length > 0
@@ -1315,8 +1336,11 @@ function BookingPage() {
         ) : null}
 
         {step === 3 ? (
-          <div id="booking-step-3" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.8fr]">
-            <div>
+          <div
+            id="booking-step-3"
+            className="booking-step booking-step--fare mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.8fr]"
+          >
+            <div className="booking-panel booking-fare-content">
               <p className="eyebrow text-primary">
                 {t(!canRequestOnlineFare &&
                 cityHasApprovedOnlineRateCard(selectedCity) &&
@@ -1590,7 +1614,7 @@ function BookingPage() {
                 )}
               </div>
             </div>
-            <div className="self-start border border-border bg-charcoal p-6">
+            <div className="booking-summary-panel self-start border border-border bg-charcoal p-6">
               <p className="eyebrow">{t("Journey at a glance")}</p>
               <p className="mt-5 text-sm">
                 {pickupDate
@@ -1650,9 +1674,9 @@ function BookingPage() {
         {step === 4 ? (
           <div
             id="booking-step-4"
-            className="mt-8 grid min-w-0 scroll-mt-28 grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)]"
+            className="booking-step booking-step--details mt-8 grid min-w-0 scroll-mt-28 grid-cols-1 gap-6 sm:gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.75fr)]"
           >
-            <div className="order-2 min-w-0 lg:order-1">
+            <div className="booking-details-form booking-panel order-2 min-w-0 lg:order-1">
               <p className="eyebrow text-primary">{t("Step 04 · Details")}</p>
               <h2 className="font-display mt-3 break-words text-2xl font-bold uppercase leading-tight sm:text-3xl">
                 {t("Who’s travelling?")}
@@ -1839,7 +1863,7 @@ function BookingPage() {
                 </p>
               </div>
             ) : selectedCategory && !canRequestOnlineFare ? (
-              <div className="min-w-0 self-start border border-border bg-charcoal p-4 sm:p-6">
+              <div className="booking-summary-panel min-w-0 self-start border border-border bg-charcoal p-4 sm:p-6">
                 <p className="eyebrow text-primary">
                   {selectedCategory?.pricing_type === "unclassified"
                     ? "Classification pending"
@@ -1899,8 +1923,11 @@ function BookingPage() {
         ) : null}
 
         {step === 5 ? (
-          <div id="booking-step-5" className="mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.75fr]">
-            <div>
+          <div
+            id="booking-step-5"
+            className="booking-step booking-step--review mt-8 grid scroll-mt-28 gap-8 lg:grid-cols-[1fr_0.75fr]"
+          >
+            <div className="booking-panel booking-review-content">
               <p className="eyebrow text-primary">
                 {t(selectedCategory?.pricing_type === "price_on_request"
                   ? "Step 05 · Review Quote Request"
@@ -1998,7 +2025,7 @@ function BookingPage() {
               </div>
             </div>
             {selectedCategory && !canRequestOnlineFare ? (
-              <div className="self-start border border-border bg-charcoal p-6">
+              <div className="booking-summary-panel self-start border border-border bg-charcoal p-6">
                 <p className="eyebrow text-primary">
                   {selectedCategory.pricing_type === "price_on_request"
                     ? "Price on Request"
@@ -2052,7 +2079,10 @@ function BookingPage() {
         ) : null}
 
         {step === 6 ? (
-          <div id="booking-step-6" className="mt-8 max-w-2xl scroll-mt-28">
+          <div
+            id="booking-step-6"
+            className="booking-step booking-step--payment booking-panel mt-8 max-w-3xl scroll-mt-28"
+          >
                 <p className="eyebrow text-primary">{t("Step 06 · Payment")}</p>
             <h2 className="font-display mt-3 text-3xl font-bold uppercase">
               {t("Complete your booking")}
@@ -2114,7 +2144,7 @@ function QuotePanel({
   const { language, t } = useSiteLanguage();
   if (!quote)
     return (
-      <div className="self-start border border-border bg-charcoal p-6">
+      <div className="booking-quote-card self-start border border-border bg-charcoal p-6">
         <p className="eyebrow">{t("Server fare")}</p>
         <p className="mt-4 text-sm text-muted-foreground">
           {t("Request a fare to see the current server-generated amount and included charges.")}
@@ -2127,7 +2157,7 @@ function QuotePanel({
 
   return (
     <aside
-      className="self-start min-w-0 border border-border bg-charcoal p-4 sm:p-6"
+      className="booking-quote-card self-start min-w-0 border border-border bg-charcoal p-4 sm:p-6"
       aria-label={t("Server-generated fare")}
     >
       <div className="flex items-start justify-between gap-4">

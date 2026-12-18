@@ -109,10 +109,10 @@ function BookingConfirmationPage() {
   }, [bookingId, retryCount]);
 
   return (
-    <section className="container-x min-h-[70vh] py-28">
+    <section className="booking-page booking-confirmation container-x min-h-[70vh] py-24 md:py-28">
       <p className="eyebrow text-primary">{t("DC Cabs · Booking update")}</p>
       {booking ? (
-        <div className="mt-8 max-w-3xl">
+        <div className="booking-confirmation__content booking-panel mt-8 max-w-4xl">
           <h1 className="font-display text-5xl font-bold uppercase">
             {booking.payment_status === "paid"
               ? t("Journey confirmed")
@@ -123,7 +123,7 @@ function BookingConfirmationPage() {
           <p className="mt-4 text-muted-foreground">
               {t("Booking")} {booking.booking_reference} · {t(booking.status.replaceAll("_", " "))}
           </p>
-          <div className="mt-10 grid gap-4 border-t border-border py-8 sm:grid-cols-2">
+          <div className="booking-confirmation__details mt-10 grid gap-4 border-t border-border py-8 sm:grid-cols-2">
             <p>
               <span className="text-muted-foreground">{t("Payment")}</span>
               <br />
@@ -197,7 +197,7 @@ function BookingConfirmationPage() {
           </Link>
         </div>
       ) : (
-        <div className="mt-8">
+        <div className="booking-confirmation__loading booking-panel mt-8 max-w-2xl">
           {error ? (
             <p role="alert" className="text-muted-foreground">{t(error)}</p>
           ) : statusLoading ? (

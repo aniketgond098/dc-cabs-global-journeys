@@ -200,3 +200,353 @@
     font-size: 16px;
   }
 }
+
+/* Booking journey: quiet surfaces, clear hierarchy, and one consistent accent. */
+.booking-page {
+  position: relative;
+  isolation: isolate;
+}
+
+.booking-page::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 34rem;
+  background:
+    radial-gradient(ellipse at 78% 2%, color-mix(in oklab, var(--color-primary) 10%, transparent), transparent 56%),
+    linear-gradient(180deg, color-mix(in oklab, var(--color-charcoal) 35%, transparent), transparent);
+  content: "";
+  pointer-events: none;
+}
+
+#booking-flow .booking-shell {
+  position: relative;
+}
+
+#booking-flow .booking-heading h1 {
+  max-width: 12ch;
+  text-wrap: balance;
+}
+
+#booking-flow .booking-heading p {
+  max-width: 58ch;
+}
+
+#booking-flow .booking-progress {
+  margin-bottom: 0;
+  border-block: 1px solid var(--color-border);
+  padding-block: 0.85rem;
+}
+
+#booking-flow .booking-progress__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#booking-flow .booking-progress__button {
+  display: grid !important;
+  width: 100%;
+  min-height: 5rem;
+  grid-template-columns: 1.85rem minmax(0, 1fr);
+  grid-template-rows: 1fr 0.2rem;
+  align-items: center;
+  gap: 0.6rem;
+  border-bottom: 1px solid transparent;
+  padding: 0.5rem 0.25rem 0.65rem;
+  transition: border-color 180ms ease, color 180ms ease;
+}
+
+#booking-flow .booking-progress__button:disabled {
+  opacity: 0.72;
+}
+
+#booking-flow .booking-progress__button:not(:disabled):hover,
+#booking-flow .booking-progress__item.is-current .booking-progress__button {
+  border-bottom-color: color-mix(in oklab, var(--color-primary) 58%, transparent);
+}
+
+#booking-flow .booking-progress__number {
+  border-color: color-mix(in oklab, var(--color-foreground) 18%, transparent);
+  background: color-mix(in oklab, var(--color-background) 65%, transparent);
+  font-variant-numeric: tabular-nums;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+#booking-flow .booking-progress__item.is-current .booking-progress__number {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  box-shadow: 0 0 1.25rem color-mix(in oklab, var(--color-primary) 22%, transparent);
+  color: var(--color-primary-foreground);
+}
+
+#booking-flow .booking-progress__item.is-complete .booking-progress__number {
+  border-color: color-mix(in oklab, var(--color-primary) 72%, transparent);
+  color: var(--color-primary-tint);
+}
+
+#booking-flow .booking-progress__label {
+  max-width: 9rem;
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+#booking-flow .booking-progress__track {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  height: 2px;
+  grid-column: 1 / -1;
+  background: color-mix(in oklab, var(--color-foreground) 9%, transparent);
+}
+
+#booking-flow .booking-progress__fill {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--color-primary);
+  transition: width 220ms ease;
+}
+
+#booking-flow .booking-progress__item.is-current .booking-progress__fill {
+  width: 42%;
+}
+
+#booking-flow .booking-progress__item.is-complete .booking-progress__fill {
+  width: 100%;
+}
+
+#booking-flow .booking-step-heading {
+  border-color: color-mix(in oklab, var(--color-foreground) 12%, transparent);
+}
+
+#booking-flow .booking-step-heading h2,
+#booking-flow .booking-step-heading h3 {
+  text-wrap: balance;
+}
+
+#booking-flow .booking-selection-controls,
+#booking-flow .booking-panel,
+#booking-flow .booking-summary-panel,
+#booking-flow .booking-quote-card,
+#booking-flow .booking-payment-card,
+.booking-confirmation__content,
+.booking-confirmation__loading {
+  border: 1px solid color-mix(in oklab, var(--color-foreground) 10%, transparent);
+  border-radius: 0.25rem;
+  background: linear-gradient(145deg, color-mix(in oklab, var(--color-charcoal) 96%, white 4%), var(--color-charcoal) 72%);
+  box-shadow: 0 1.25rem 3.5rem rgb(0 0 0 / 0.12);
+}
+
+#booking-flow .booking-selection-controls {
+  gap: clamp(1rem, 3vw, 2rem);
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+#booking-flow .booking-selection-controls > div + div {
+  border-left: 1px solid color-mix(in oklab, var(--color-foreground) 9%, transparent);
+  padding-left: clamp(1rem, 3vw, 2rem);
+}
+
+#booking-flow .booking-vehicle-section {
+  scroll-margin-top: 7rem;
+}
+
+#booking-flow .booking-vehicle-grid {
+  align-items: stretch;
+}
+
+#booking-flow .booking-vehicle-card {
+  position: relative;
+  border-color: color-mix(in oklab, var(--color-foreground) 10%, transparent);
+  background: linear-gradient(160deg, color-mix(in oklab, var(--color-charcoal) 94%, white 6%), var(--color-charcoal) 60%);
+  box-shadow: 0 0.75rem 2rem rgb(0 0 0 / 0.14);
+  transform: translateY(0);
+}
+
+#booking-flow .booking-vehicle-card:hover:not(:disabled) {
+  border-color: color-mix(in oklab, var(--color-primary) 55%, var(--color-border));
+  box-shadow: 0 1rem 2.5rem rgb(0 0 0 / 0.22);
+  transform: translateY(-2px);
+}
+
+#booking-flow .booking-vehicle-card.is-selected {
+  border-color: color-mix(in oklab, var(--color-primary) 78%, white 22%);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--color-primary) 48%, transparent), 0 1rem 2.5rem rgb(0 0 0 / 0.22);
+}
+
+#booking-flow .booking-vehicle-card__image {
+  background: var(--color-surface);
+}
+
+#booking-flow .booking-journey-layout {
+  align-items: start;
+}
+
+#booking-flow .booking-journey-form {
+  padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+#booking-flow .booking-choice-grid {
+  gap: 0.65rem;
+}
+
+#booking-flow .booking-choice {
+  min-height: 3.35rem;
+  border-radius: 0.2rem;
+  letter-spacing: 0.1em;
+}
+
+#booking-flow .booking-choice.is-active {
+  box-shadow: inset 3px 0 0 var(--color-primary), 0 0 1.5rem color-mix(in oklab, var(--color-primary) 8%, transparent);
+}
+
+#booking-flow .booking-journey-aside > div:first-child {
+  border-radius: 0.25rem;
+  box-shadow: 0 1.5rem 3.5rem rgb(0 0 0 / 0.24);
+}
+
+#booking-flow .booking-step input,
+#booking-flow .booking-step select,
+#booking-flow .booking-step textarea {
+  border-radius: 0.2rem;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+#booking-flow .booking-step input:focus,
+#booking-flow .booking-step select:focus,
+#booking-flow .booking-step textarea:focus {
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--color-primary) 15%, transparent);
+}
+
+#booking-flow .booking-panel,
+#booking-flow .booking-summary-panel,
+#booking-flow .booking-quote-card,
+#booking-flow .booking-payment-card,
+.booking-confirmation__content,
+.booking-confirmation__loading {
+  padding: clamp(1rem, 3vw, 1.75rem);
+}
+
+#booking-flow .booking-summary-panel,
+#booking-flow .booking-quote-card,
+#booking-flow .booking-payment-card {
+  position: relative;
+  overflow: hidden;
+}
+
+#booking-flow .booking-summary-panel::before,
+#booking-flow .booking-quote-card::before,
+#booking-flow .booking-payment-card::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-primary), color-mix(in oklab, var(--color-primary) 10%, transparent));
+  content: "";
+}
+
+#booking-flow .booking-summary-panel > *,
+#booking-flow .booking-quote-card > *,
+#booking-flow .booking-payment-card > * {
+  position: relative;
+}
+
+#booking-flow .booking-details-form {
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+#booking-flow .booking-review-content {
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+#booking-flow .booking-step--payment > .booking-panel,
+#booking-flow .booking-step--payment {
+  border-top: 2px solid color-mix(in oklab, var(--color-primary) 75%, transparent);
+}
+
+#booking-flow .booking-step button:not(.booking-progress__button):not(.booking-vehicle-card),
+#booking-flow .booking-step a[class*="bg-primary"] {
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 160ms ease;
+}
+
+#booking-flow .booking-step button:active:not(:disabled),
+#booking-flow .booking-step a[class*="bg-primary"]:active {
+  transform: translateY(1px);
+}
+
+@media (max-width: 48rem) {
+  #booking-flow.booking-page {
+    padding-top: 5.5rem;
+    padding-bottom: 5rem;
+  }
+
+  #booking-flow .booking-progress__button {
+    min-height: 4rem;
+    grid-template-columns: 1.65rem minmax(0, 1fr);
+    gap: 0.45rem;
+    padding-inline: 0;
+  }
+
+  #booking-flow .booking-progress__number {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
+
+  #booking-flow .booking-progress__label {
+    font-size: 0.6rem;
+    letter-spacing: 0.025em;
+  }
+
+  #booking-flow .booking-selection-controls > div + div {
+    border-top: 1px solid color-mix(in oklab, var(--color-foreground) 9%, transparent);
+    border-left: 0;
+    padding-top: 1rem;
+    padding-left: 0;
+  }
+}
+
+.booking-confirmation::before {
+  height: 30rem;
+}
+
+.booking-confirmation__content,
+.booking-confirmation__loading {
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+}
+
+.booking-confirmation__content::before,
+.booking-confirmation__loading::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--color-primary), color-mix(in oklab, var(--color-primary) 10%, transparent));
+  content: "";
+}
+
+.booking-confirmation__details > p {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid color-mix(in oklab, var(--color-foreground) 9%, transparent);
+  padding: 0.75rem 0.5rem 1rem 0;
+  line-height: 1.65;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #booking-flow .booking-vehicle-card,
+  #booking-flow .booking-progress__button,
+  #booking-flow .booking-progress__fill {
+    transition: none;
+  }
+}
