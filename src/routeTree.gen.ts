@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as AdminRouteImport } from './routes/admin'
 import { Route as BookRouteImport } from './routes/book'
 import { Route as BookingConfirmationRouteImport } from './routes/booking-confirmation'
 import { Route as ContactRouteImport } from './routes/contact'
@@ -21,6 +22,9 @@ import { Route as IndiaToursRouteImport } from './routes/india-tours'
 import { Route as ApiV1BookingsRouteImport } from './routes/api/v1/bookings'
 import { Route as ApiV1CurrencyRateRouteImport } from './routes/api/v1/currency-rate'
 import { Route as ApiV1QuotesRouteImport } from './routes/api/v1/quotes'
+import { Route as ApiV1AdminBookingsRouteImport } from './routes/api/v1/admin/bookings'
+import { Route as ApiV1AdminSessionRouteImport } from './routes/api/v1/admin/session'
+import { Route as ApiV1AdminVehicleCategoriesRouteImport } from './routes/api/v1/admin/vehicle-categories'
 import { Route as ApiV1CatalogResourceRouteImport } from './routes/api/v1/catalog/$resource'
 import { Route as ApiV1PaymentsCreateOrderRouteImport } from './routes/api/v1/payments/create-order'
 import { Route as ApiV1PaymentsStatusRouteImport } from './routes/api/v1/payments/status'
@@ -35,6 +39,11 @@ const IndexRoute = IndexRouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminRoute = AdminRouteImport.update({
+  id: '/admin',
+  path: '/admin',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BookRoute = BookRouteImport.update({
@@ -87,6 +96,22 @@ const ApiV1QuotesRoute = ApiV1QuotesRouteImport.update({
   path: '/api/v1/quotes',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1AdminBookingsRoute = ApiV1AdminBookingsRouteImport.update({
+  id: '/api/v1/admin/bookings',
+  path: '/api/v1/admin/bookings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AdminSessionRoute = ApiV1AdminSessionRouteImport.update({
+  id: '/api/v1/admin/session',
+  path: '/api/v1/admin/session',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AdminVehicleCategoriesRoute =
+  ApiV1AdminVehicleCategoriesRouteImport.update({
+    id: '/api/v1/admin/vehicle-categories',
+    path: '/api/v1/admin/vehicle-categories',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const ApiV1CatalogResourceRoute = ApiV1CatalogResourceRouteImport.update({
   id: '/api/v1/catalog/$resource',
   path: '/api/v1/catalog/$resource',
@@ -117,6 +142,7 @@ const ApiV1PaymentsWebhookRoute = ApiV1PaymentsWebhookRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/book': typeof BookRoute
   '/booking-confirmation': typeof BookingConfirmationRoute
   '/contact': typeof ContactRoute
@@ -127,6 +153,9 @@ export interface FileRoutesByFullPath {
   '/api/v1/bookings': typeof ApiV1BookingsRoute
   '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
+  '/api/v1/admin/bookings': typeof ApiV1AdminBookingsRoute
+  '/api/v1/admin/session': typeof ApiV1AdminSessionRoute
+  '/api/v1/admin/vehicle-categories': typeof ApiV1AdminVehicleCategoriesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
   '/api/v1/payments/status': typeof ApiV1PaymentsStatusRoute
@@ -136,6 +165,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/book': typeof BookRoute
   '/booking-confirmation': typeof BookingConfirmationRoute
   '/contact': typeof ContactRoute
@@ -146,6 +176,9 @@ export interface FileRoutesByTo {
   '/api/v1/bookings': typeof ApiV1BookingsRoute
   '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
+  '/api/v1/admin/bookings': typeof ApiV1AdminBookingsRoute
+  '/api/v1/admin/session': typeof ApiV1AdminSessionRoute
+  '/api/v1/admin/vehicle-categories': typeof ApiV1AdminVehicleCategoriesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
   '/api/v1/payments/status': typeof ApiV1PaymentsStatusRoute
@@ -156,6 +189,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
+  '/admin': typeof AdminRoute
   '/book': typeof BookRoute
   '/booking-confirmation': typeof BookingConfirmationRoute
   '/contact': typeof ContactRoute
@@ -166,6 +200,9 @@ export interface FileRoutesById {
   '/api/v1/bookings': typeof ApiV1BookingsRoute
   '/api/v1/currency-rate': typeof ApiV1CurrencyRateRoute
   '/api/v1/quotes': typeof ApiV1QuotesRoute
+  '/api/v1/admin/bookings': typeof ApiV1AdminBookingsRoute
+  '/api/v1/admin/session': typeof ApiV1AdminSessionRoute
+  '/api/v1/admin/vehicle-categories': typeof ApiV1AdminVehicleCategoriesRoute
   '/api/v1/catalog/$resource': typeof ApiV1CatalogResourceRoute
   '/api/v1/payments/create-order': typeof ApiV1PaymentsCreateOrderRoute
   '/api/v1/payments/status': typeof ApiV1PaymentsStatusRoute
@@ -177,6 +214,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/about'
+    | '/admin'
     | '/book'
     | '/booking-confirmation'
     | '/contact'
@@ -187,6 +225,9 @@ export interface FileRouteTypes {
     | '/api/v1/bookings'
     | '/api/v1/currency-rate'
     | '/api/v1/quotes'
+    | '/api/v1/admin/bookings'
+    | '/api/v1/admin/session'
+    | '/api/v1/admin/vehicle-categories'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
     | '/api/v1/payments/status'
@@ -196,6 +237,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/about'
+    | '/admin'
     | '/book'
     | '/booking-confirmation'
     | '/contact'
@@ -206,6 +248,9 @@ export interface FileRouteTypes {
     | '/api/v1/bookings'
     | '/api/v1/currency-rate'
     | '/api/v1/quotes'
+    | '/api/v1/admin/bookings'
+    | '/api/v1/admin/session'
+    | '/api/v1/admin/vehicle-categories'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
     | '/api/v1/payments/status'
@@ -215,6 +260,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/about'
+    | '/admin'
     | '/book'
     | '/booking-confirmation'
     | '/contact'
@@ -225,6 +271,9 @@ export interface FileRouteTypes {
     | '/api/v1/bookings'
     | '/api/v1/currency-rate'
     | '/api/v1/quotes'
+    | '/api/v1/admin/bookings'
+    | '/api/v1/admin/session'
+    | '/api/v1/admin/vehicle-categories'
     | '/api/v1/catalog/$resource'
     | '/api/v1/payments/create-order'
     | '/api/v1/payments/status'
@@ -235,6 +284,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
+  AdminRoute: typeof AdminRoute
   BookRoute: typeof BookRoute
   BookingConfirmationRoute: typeof BookingConfirmationRoute
   ContactRoute: typeof ContactRoute
@@ -245,6 +295,9 @@ export interface RootRouteChildren {
   ApiV1BookingsRoute: typeof ApiV1BookingsRoute
   ApiV1CurrencyRateRoute: typeof ApiV1CurrencyRateRoute
   ApiV1QuotesRoute: typeof ApiV1QuotesRoute
+  ApiV1AdminBookingsRoute: typeof ApiV1AdminBookingsRoute
+  ApiV1AdminSessionRoute: typeof ApiV1AdminSessionRoute
+  ApiV1AdminVehicleCategoriesRoute: typeof ApiV1AdminVehicleCategoriesRoute
   ApiV1CatalogResourceRoute: typeof ApiV1CatalogResourceRoute
   ApiV1PaymentsCreateOrderRoute: typeof ApiV1PaymentsCreateOrderRoute
   ApiV1PaymentsStatusRoute: typeof ApiV1PaymentsStatusRoute
@@ -266,6 +319,13 @@ declare module '@tanstack/react-router' {
       path: '/about'
       fullPath: '/about'
       preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin': {
+      id: '/admin'
+      path: '/admin'
+      fullPath: '/admin'
+      preLoaderRoute: typeof AdminRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/book': {
@@ -338,6 +398,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1QuotesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/admin/bookings': {
+      id: '/api/v1/admin/bookings'
+      path: '/api/v1/admin/bookings'
+      fullPath: '/api/v1/admin/bookings'
+      preLoaderRoute: typeof ApiV1AdminBookingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/admin/session': {
+      id: '/api/v1/admin/session'
+      path: '/api/v1/admin/session'
+      fullPath: '/api/v1/admin/session'
+      preLoaderRoute: typeof ApiV1AdminSessionRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/admin/vehicle-categories': {
+      id: '/api/v1/admin/vehicle-categories'
+      path: '/api/v1/admin/vehicle-categories'
+      fullPath: '/api/v1/admin/vehicle-categories'
+      preLoaderRoute: typeof ApiV1AdminVehicleCategoriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/catalog/$resource': {
       id: '/api/v1/catalog/$resource'
       path: '/api/v1/catalog/$resource'
@@ -379,6 +460,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
+  AdminRoute: AdminRoute,
   BookRoute: BookRoute,
   BookingConfirmationRoute: BookingConfirmationRoute,
   ContactRoute: ContactRoute,
@@ -389,6 +471,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1BookingsRoute: ApiV1BookingsRoute,
   ApiV1CurrencyRateRoute: ApiV1CurrencyRateRoute,
   ApiV1QuotesRoute: ApiV1QuotesRoute,
+  ApiV1AdminBookingsRoute: ApiV1AdminBookingsRoute,
+  ApiV1AdminSessionRoute: ApiV1AdminSessionRoute,
+  ApiV1AdminVehicleCategoriesRoute: ApiV1AdminVehicleCategoriesRoute,
   ApiV1CatalogResourceRoute: ApiV1CatalogResourceRoute,
   ApiV1PaymentsCreateOrderRoute: ApiV1PaymentsCreateOrderRoute,
   ApiV1PaymentsStatusRoute: ApiV1PaymentsStatusRoute,
