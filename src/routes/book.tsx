@@ -11,6 +11,7 @@ import { PaymentCheckout } from "@/components/booking/PaymentCheckout";
 import { ThemedSpinner } from "@/components/site/ThemedSpinner";
 import { VehicleCategoryCard } from "@/components/booking/VehicleCategoryCard";
 import { CityCatalogSelect } from "@/components/booking/CityCatalogSelect";
+import { OutstationCitySelect } from "@/components/booking/OutstationCitySelect";
 import {
   canUseOnlineCheckout,
   hasAvailableCatalogModel,
@@ -1003,33 +1004,15 @@ function BookingPage() {
                   />
 
                   {tripType === "outstation" ? (
-                    <label className="block text-sm" htmlFor="outstation-destination-city">
-                      <span className="eyebrow block text-foreground/60">
-                        {t("Destination")} {t("City")}
-                      </span>
-                      <input
-                        id="outstation-destination-city"
-                        name="outstation-destination-city"
-                        type="text"
-                        list="outstation-destination-city-options"
-                        autoComplete="off"
-                        autoCapitalize="words"
-                        maxLength={120}
-                        value={outstationDestinationCity}
-                        placeholder={`${t("City")}…`}
-                        onChange={(event) => {
-                          setOutstationDestinationCity(event.target.value);
-                          setRouteEstimate(null);
-                          invalidateQuote();
-                        }}
-                        className="mt-2 w-full border border-border bg-background px-4 py-4 text-base focus:border-primary focus:outline-none"
-                      />
-                      <datalist id="outstation-destination-city-options">
-                        {cities.map((city) => (
-                          <option key={city.id} value={cityDisplayName(city)} />
-                        ))}
-                      </datalist>
-                    </label>
+                    <OutstationCitySelect
+                      cities={cities}
+                      value={outstationDestinationCity}
+                      onChange={(value) => {
+                        setOutstationDestinationCity(value);
+                        setRouteEstimate(null);
+                        invalidateQuote();
+                      }}
+                    />
                   ) : pickupOnlyLocalEightHour ? (
                     <p className="border border-border/80 bg-background/60 p-4 text-sm text-muted-foreground">
                       {t("Local use as per guest instructions. Your pickup location is required; share your destinations with the driver.")}

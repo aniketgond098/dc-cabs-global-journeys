@@ -16,6 +16,14 @@ import {
 } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { getAdminAuthClient } from "@/lib/admin-auth-client";
 import { cn } from "@/lib/utils";
 
@@ -953,7 +961,7 @@ export function AdminDashboard() {
               Loading catalog
             </div>
           ) : (
-            <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(340px,0.8fr)]">
+            <div className="space-y-3">
               <div className="space-y-3">
                 {(catalog?.categories ?? []).map((category) => (
                   <article
@@ -1024,166 +1032,188 @@ export function AdminDashboard() {
                 )}
               </div>
 
-              {draft && (
-                <form
-                  onSubmit={saveCategory}
-                  className="h-fit border border-border bg-charcoal p-5 sm:p-6"
-                >
-                  <div className="mb-5 flex items-start justify-between gap-4">
-                    <div>
-                      <p className="eyebrow">{draft.id ? "Edit record" : "New record"}</p>
-                      <h2 className="font-display mt-2 text-xl font-bold uppercase">
-                        {draft.id ? "Vehicle category" : "Add category"}
-                      </h2>
-                    </div>
-                    <Button type="button" onClick={() => setDraft(null)}>
-                      Cancel
-                    </Button>
-                  </div>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <label className="text-xs text-muted-foreground">
-                      Code
-                      <input
-                        required
-                        value={draft.code}
-                        onChange={(event) =>
-                          setDraft({ ...draft, code: event.target.value.toUpperCase() })
-                        }
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      Display name
-                      <input
-                        required
-                        value={draft.name}
-                        onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      Passenger capacity
-                      <input
-                        required
-                        type="number"
-                        min="1"
-                        max="100"
-                        value={draft.passengerCapacity}
-                        onChange={(event) =>
-                          setDraft({ ...draft, passengerCapacity: event.target.value })
-                        }
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      Luggage capacity
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={draft.luggageCapacity}
-                        onChange={(event) =>
-                          setDraft({ ...draft, luggageCapacity: event.target.value })
-                        }
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground sm:col-span-2">
-                      Models, one per line
-                      <textarea
-                        rows={4}
-                        value={draft.models}
-                        onChange={(event) => setDraft({ ...draft, models: event.target.value })}
-                        className="mt-2 w-full border border-border bg-background px-3 py-2 text-sm text-foreground"
-                      />
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      Pricing classification
-                      <select
-                        value={draft.pricingType}
-                        onChange={(event) =>
-                          setDraft({
-                            ...draft,
-                            pricingType: event.target.value as CategoryRecord["pricing_type"],
-                          })
-                        }
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      >
-                        <option value="unclassified">Unclassified</option>
-                        <option value="fixed">Fixed price</option>
-                        <option value="price_on_request">Price on request</option>
-                      </select>
-                    </label>
-                    <label className="text-xs text-muted-foreground">
-                      Display order
-                      <input
-                        required
-                        type="number"
-                        min="0"
-                        value={draft.displayOrder}
-                        onChange={(event) =>
-                          setDraft({ ...draft, displayOrder: event.target.value })
-                        }
-                        className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
-                      />
-                    </label>
-                  </div>
-                  <label className="mt-4 flex items-center gap-3 border border-border bg-background p-3 text-sm">
-                    <input
-                      type="checkbox"
-                      checked={draft.isActive}
-                      onChange={(event) => setDraft({ ...draft, isActive: event.target.checked })}
-                      className="size-4 accent-primary"
-                    />
-                    Active in catalog
-                  </label>
-                  <fieldset className="mt-5 border-t border-border pt-4">
-                    <legend className="text-xs font-semibold uppercase tracking-wide">
-                      City availability
-                    </legend>
-                    <div className="mt-3 grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
-                      {(catalog?.cities ?? []).map((city) => (
-                        <label
-                          key={city.id}
-                          className="flex items-center gap-2 text-xs text-muted-foreground"
-                        >
+              <Dialog
+                open={Boolean(draft)}
+                onOpenChange={(open) => {
+                  if (!open && !savingCategory) setDraft(null);
+                }}
+              >
+                <DialogContent className="!left-1/2 !top-2 flex h-[calc(100dvh-1rem)] max-h-[calc(100dvh-1rem)] w-[calc(100%-1rem)] max-w-none translate-y-0 flex-col gap-0 overflow-hidden border-border bg-charcoal p-0 sm:!top-1/2 sm:h-auto sm:max-h-[calc(100dvh-3rem)] sm:max-w-3xl sm:translate-y-[-50%]">
+                  {draft && (
+                    <form onSubmit={saveCategory} className="flex min-h-0 flex-1 flex-col">
+                      <DialogHeader className="shrink-0 border-b border-border px-5 py-4 pr-14 text-left sm:px-6 sm:py-5 sm:pr-14">
+                        <p className="eyebrow">{draft.id ? "Edit record" : "New record"}</p>
+                        <DialogTitle className="font-display mt-2 text-xl font-bold uppercase text-foreground">
+                          {draft.id ? "Vehicle category" : "Add category"}
+                        </DialogTitle>
+                        <DialogDescription>
+                          Update the catalogue details and availability for this category.
+                        </DialogDescription>
+                      </DialogHeader>
+
+                      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <label className="text-xs text-muted-foreground">
+                            Code
+                            <input
+                              required
+                              value={draft.code}
+                              onChange={(event) =>
+                                setDraft({ ...draft, code: event.target.value.toUpperCase() })
+                              }
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </label>
+                          <label className="text-xs text-muted-foreground">
+                            Display name
+                            <input
+                              required
+                              value={draft.name}
+                              onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </label>
+                          <label className="text-xs text-muted-foreground">
+                            Passenger capacity
+                            <input
+                              required
+                              type="number"
+                              min="1"
+                              max="100"
+                              value={draft.passengerCapacity}
+                              onChange={(event) =>
+                                setDraft({ ...draft, passengerCapacity: event.target.value })
+                              }
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </label>
+                          <label className="text-xs text-muted-foreground">
+                            Luggage capacity
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              value={draft.luggageCapacity}
+                              onChange={(event) =>
+                                setDraft({ ...draft, luggageCapacity: event.target.value })
+                              }
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </label>
+                          <label className="text-xs text-muted-foreground sm:col-span-2">
+                            Models, one per line
+                            <textarea
+                              rows={4}
+                              value={draft.models}
+                              onChange={(event) =>
+                                setDraft({ ...draft, models: event.target.value })
+                              }
+                              className="mt-2 w-full border border-border bg-background px-3 py-2 text-sm text-foreground"
+                            />
+                          </label>
+                          <label className="text-xs text-muted-foreground">
+                            Pricing classification
+                            <select
+                              value={draft.pricingType}
+                              onChange={(event) =>
+                                setDraft({
+                                  ...draft,
+                                  pricingType: event.target.value as CategoryRecord["pricing_type"],
+                                })
+                              }
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            >
+                              <option value="unclassified">Unclassified</option>
+                              <option value="fixed">Fixed price</option>
+                              <option value="price_on_request">Price on request</option>
+                            </select>
+                          </label>
+                          <label className="text-xs text-muted-foreground">
+                            Display order
+                            <input
+                              required
+                              type="number"
+                              min="0"
+                              value={draft.displayOrder}
+                              onChange={(event) =>
+                                setDraft({ ...draft, displayOrder: event.target.value })
+                              }
+                              className="mt-2 h-10 w-full border border-border bg-background px-3 text-sm text-foreground"
+                            />
+                          </label>
+                        </div>
+                        <label className="flex items-center gap-3 border border-border bg-background p-3 text-sm">
                           <input
                             type="checkbox"
-                            checked={Boolean(draft.cityAvailability[city.id])}
+                            checked={draft.isActive}
                             onChange={(event) =>
-                              setDraft({
-                                ...draft,
-                                cityAvailability: {
-                                  ...draft.cityAvailability,
-                                  [city.id]: event.target.checked,
-                                },
-                              })
+                              setDraft({ ...draft, isActive: event.target.checked })
                             }
                             className="size-4 accent-primary"
                           />
-                          {city.name}
-                          {!city.is_active ? " · inactive city" : ""}
+                          Active in catalog
                         </label>
-                      ))}
-                    </div>
-                  </fieldset>
-                  <p className="mt-4 text-xs leading-5 text-muted-foreground">
-                    Category changes do not create or change prices. Online quotes still require an
-                    approved, active pricing rule. Deactivation preserves history.
-                  </p>
-                  <button
-                    disabled={savingCategory}
-                    className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 bg-primary px-4 text-xs font-bold uppercase tracking-[0.12em] text-primary-foreground disabled:opacity-50"
-                  >
-                    {savingCategory ? (
-                      <LoaderCircle className="size-4 animate-spin" />
-                    ) : (
-                      <BadgeIndianRupee className="size-4" />
-                    )}
-                    {savingCategory ? "Saving" : "Save category"}
-                  </button>
-                </form>
-              )}
+                        <fieldset className="border-t border-border pt-4">
+                          <legend className="text-xs font-semibold uppercase tracking-wide">
+                            City availability
+                          </legend>
+                          <div className="mt-3 grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                            {(catalog?.cities ?? []).map((city) => (
+                              <label
+                                key={city.id}
+                                className="flex items-center gap-2 text-xs text-muted-foreground"
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={Boolean(draft.cityAvailability[city.id])}
+                                  onChange={(event) =>
+                                    setDraft({
+                                      ...draft,
+                                      cityAvailability: {
+                                        ...draft.cityAvailability,
+                                        [city.id]: event.target.checked,
+                                      },
+                                    })
+                                  }
+                                  className="size-4 accent-primary"
+                                />
+                                {city.name}
+                                {!city.is_active ? " · inactive city" : ""}
+                              </label>
+                            ))}
+                          </div>
+                        </fieldset>
+                        <p className="text-xs leading-5 text-muted-foreground">
+                          Category changes do not create or change prices. Online quotes still
+                          require an approved, active pricing rule. Deactivation preserves history.
+                        </p>
+                      </div>
+
+                      <DialogFooter className="sticky bottom-0 grid shrink-0 grid-cols-2 gap-3 border-t border-border bg-charcoal p-4 sm:px-6">
+                        <Button
+                          type="button"
+                          disabled={savingCategory}
+                          onClick={() => setDraft(null)}
+                        >
+                          Close
+                        </Button>
+                        <button
+                          type="submit"
+                          disabled={savingCategory}
+                          className="flex min-h-11 items-center justify-center gap-2 bg-primary px-4 text-xs font-bold uppercase tracking-[0.12em] text-primary-foreground disabled:opacity-50"
+                        >
+                          {savingCategory ? (
+                            <LoaderCircle className="size-4 animate-spin" />
+                          ) : (
+                            <BadgeIndianRupee className="size-4" />
+                          )}
+                          {savingCategory ? "Saving" : "Save changes"}
+                        </button>
+                      </DialogFooter>
+                    </form>
+                  )}
+                </DialogContent>
+              </Dialog>
             </div>
           )}
         </div>
